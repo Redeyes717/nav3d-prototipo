@@ -52,6 +52,10 @@ body.day button,body.day select{background:#eef2fa;border-color:#cdd6ea;color:#0
 body.day button.on{background:#1484ff;border-color:#1484ff;color:#fff}
 body.day #vignette{background:linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 18%),radial-gradient(ellipse at 50% 70%,transparent 60%,rgba(20,30,60,.18) 100%)}
 body.day #stage{background:#eceee8}
+[hidden]{display:none!important}
+#recenter{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;min-height:48px;padding:0 24px;font-weight:800;color:var(--ink)}
+#pick{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;display:flex;gap:10px;align-items:center;padding:10px 12px;flex-wrap:wrap;max-width:calc(100% - 24px)}
+#pick .s{color:var(--mute);font-size:13px}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
@@ -79,7 +83,7 @@ body.day #stage{background:#eceee8}
   </div>
   <div id="turn" class="card"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname">Calcolo percorso…</div></div></div>
   <div id="speed" class="card"><div><b id="kmh">0</b><span>km/h</span></div></div>
-  <div id="hint" class="card">Tocca la mappa per scegliere una nuova destinazione</div>
+  <div id="hint" class="card">Pizzica e trascina la mappa, poi tocca il punto di arrivo</div>
   <div id="bar" class="card">
     <div class="kv eta"><b id="eta">--:--</b><span>arrivo</span></div>
     <div class="kv"><b id="rem">--</b><span>min</span></div>
@@ -90,7 +94,12 @@ body.day #stage{background:#eceee8}
     <button id="cfg" aria-expanded="false">Grafica</button>
   </div>
   <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Esagerazione altezza edifici"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <button id="recenter" class="card" hidden>Ricentra</button>
+  <div id="pick" class="card" hidden><div><b>Arrivo qui?</b><div id="pkd" class="s"></div></div><button id="pkgo" class="on">Avvia navigazione</button><button id="pkno">Annulla</button></div>
   <div id="panel" class="card">
+    <label>Posizione<select id="mode"><option value="gps">GPS reale</option><option value="sim">Simulazione</option></select></label>
+    <div id="gpsst" style="font-size:12px;color:var(--mute)">GPS non ancora attivo</div>
+    <button id="gpsbtn">Usa la mia posizione</button>
     <label>Schermo<select id="frame"><option value="">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label>Inclinazione camera <input id="pitch" type="range" min="40" max="80" value="66"></label>
     <label>Zoom <input id="zoom" type="range" min="15.5" max="19" step=".1" value="17.4"></label>
@@ -278,7 +287,7 @@ function inset(r,dm){ // restringe verso il baricentro di circa dm metri
 }
 function buildRounded(){
   if(!roundOn||!map.getSource('rb0')) return;
-  const c=route?ptAt(d):map.getCenter().toArray(); lastBuild=c;
+  const c=veh||map.getCenter().toArray(); lastBuild=c;
   let fs; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}
   const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[]];
   const segs=[]; // tratti di percorso rimanente vicini, in metri locali rispetto a c
@@ -404,37 +413,126 @@ const MOD={left:'a sinistra',right:'a destra','slight left':'leggermente a sinis
 const fmtD=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':(m>=100?Math.round(m/10)*10:Math.max(0,Math.round(m)))+' m';
 let lastTurnKey='';
 function hud(){
+  if(!route){
+    if(lastTurnKey!=='none'){lastTurnKey='none';$('tic').innerHTML=turnIcon(null);$('tname').textContent='Muovi la mappa e tocca un punto';}
+    $('tdist').textContent='Scegli la destinazione';
+    for(const id of ['eta','rem','km']) $(id).textContent='--';
+    $('kmh').textContent=mode==='gps'&&gps?Math.round(gps.speed*3.6):0; return;
+  }
   const nx=steps.find(s=>s.at>d+3)||steps[steps.length-1];
   if(!nx) return;
   const key=nx.type+nx.mod+nx.at;
   if(key!==lastTurnKey){lastTurnKey=key;$('tic').innerHTML=turnIcon(nx);
     const t=(TXT[nx.type]||'Prosegui')+(nx.type!=='arrive'&&MOD[nx.mod]?' '+MOD[nx.mod]:'');
     $('tname').textContent=nx.name?`${t} · ${nx.name}`:t;}
-  $('tdist').textContent=arrived?'Arrivato':fmtD(nx.at-d);
+  $('tdist').textContent=arrived?'Sei arrivato':fmtD(nx.at-d);
   const remM=Math.max(0,total-d), sec=remM/avgMs, eta=new Date(Date.now()+sec*1000);
   $('rem').textContent=Math.ceil(sec/60);
   $('km').textContent=(remM/1000).toFixed(1).replace('.',',');
   $('eta').textContent=eta.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-  $('kmh').textContent=playing&&!arrived?Math.round(kmhSet):0;
+  $('kmh').textContent=arrived?0:mode==='gps'?(gps?Math.round(gps.speed*3.6):0):(playing?Math.round(kmhSet):0);
+}
+
+// ---------- posizione GPS (Safari chiede il permesso al primo accesso) ----------
+let mode='sim', modeChosen=false, gps=null, smPos=null, gpsHead=0, headRef=null, dTarget=0, onRoute=true, offCount=0, lastReroute=0, veh=START, vh=0, firstMatch=true;
+const locM=(a,o)=>{const kx=111320*Math.cos(rad(o[1]));return [(a[0]-o[0])*kx,(a[1]-o[1])*110540]};
+function matchRoute(p){ // punto del percorso più vicino alla posizione: distanza lungo il percorso e scarto laterale
+  const i0=firstMatch?0:Math.max(0,idxAt(d)-30), i1=firstMatch?route.length-1:Math.min(route.length-1,idxAt(d)+400);
+  let best={off:1e9,at:d};
+  for(let i=i0;i<i1;i++){
+    const a=locM(route[i],p),b=locM(route[i+1],p),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;
+    let t=(-a[0]*dx-a[1]*dy)/L2; t=t<0?0:t>1?1:t;
+    const off=Math.hypot(a[0]+t*dx,a[1]+t*dy);
+    if(off<best.off) best={off,at:cum[i]+t*(cum[i+1]-cum[i])};
+  }
+  return best;
+}
+function onFix(pos){
+  const c=pos.coords, p=[c.longitude,c.latitude];
+  const first=!gps;
+  gps={p,acc:c.accuracy||50,speed:Math.max(0,c.speed||0),t:pos.timestamp};
+  if(!smPos) smPos=p;
+  if(c.heading!=null&&!isNaN(c.heading)&&gps.speed>1.5) gpsHead=c.heading;
+  else if(headRef&&hav(headRef,p)>6) gpsHead=brg(headRef,p);
+  if(!headRef||hav(headRef,p)>6) headRef=p;
+  $('gpsst').textContent=`GPS attivo · precisione ${Math.round(gps.acc)} m`;
+  if(first&&!modeChosen){ // primo fix: passa alla posizione reale
+    setMode('gps'); clearRoute(); explore=false;
+    msg('Posizione rilevata. Muovi la mappa con le dita e tocca il punto di arrivo.',4500);
+  }
+  if(mode==='gps'&&route&&!arrived){
+    const m=matchRoute(p); firstMatch=false;
+    if(m.off<Math.max(35,gps.acc)){onRoute=true;offCount=0;dTarget=Math.max(dTarget,m.at);if(total-m.at<20)arrived=true}
+    else if(++offCount>=3&&Date.now()-lastReroute>10000){ // fuori percorso: ricalcolo
+      onRoute=false;lastReroute=Date.now();msg('Ricalcolo percorso…',1500);
+      getRoute(p,dest).then(r=>{setRoute(r);dTarget=0});
+    }
+  }
+}
+function onGpsErr(e){
+  $('gpsst').textContent=e.code===1?'Accesso alla posizione negato (Impostazioni › Privacy › Localizzazione › Siti web Safari)':'Posizione non disponibile';
+  if(!modeChosen&&!gps) msg(e.code===1?'Posizione non consentita: uso il percorso simulato su Rieti.':'GPS non disponibile: uso il percorso simulato.',3500);
+}
+function startGps(){
+  if(!('geolocation' in navigator)){onGpsErr({code:2});return}
+  $('gpsst').textContent='Richiesta posizione…';
+  navigator.geolocation.watchPosition(onFix,onGpsErr,{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+}
+function setMode(m){
+  mode=m; $('mode').value=m;
+  for(const id of ['play','mult']) $(id).style.display=m==='sim'?'':'none';
+  if(m==='gps'&&route){firstMatch=true;dTarget=d}
+  if(m==='sim'&&route&&!playing){playing=true;$('play').textContent='Pausa'}
+}
+function clearRoute(){
+  route=null;steps=[];mans=[];cum=[];total=0;d=0;dTarget=0;arrived=false;lastTurnKey='';
+  const e={type:'FeatureCollection',features:[]};
+  for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(e);
+  map.getSource('route').setData(e); map.getSource('dest').setData(e);
+  scheduleBuild(0);
+}
+
+// ---------- esplorazione libera: pinch, trascina, ruota; tocca per la destinazione ----------
+let explore=false, lastTouch=0, recFrom=null, recT=1, pending=null;
+function startExplore(e){if(e&&e.originalEvent){explore=true;lastTouch=performance.now();$('recenter').hidden=false}}
+for(const ev of ['dragstart','zoomstart','rotatestart','pitchstart']) map.on(ev,startExplore);
+map.on('touchstart',()=>{if(explore)lastTouch=performance.now()});
+function recenter(){
+  if(!explore) return; explore=false; $('recenter').hidden=true;
+  recFrom=map.getCenter().toArray(); recT=0;
+  camBear=map.getBearing(); camPitch=map.getPitch(); camZoom=map.getZoom();
 }
 
 // ---------- ciclo animazione ----------
 const arrow=$('arrow');
 function frame(t){
   const dt=Math.min(.1,(t-last)/1000||0); last=t;
-  if(route){
+  if(mode==='sim'&&route){
     if(playing&&!arrived){d+=kmhSet/3.6*mult*dt; if(d>=total){d=total;arrived=true}}
-    const p=ptAt(d), h=brg(ptAt(d-5),ptAt(d+30));
-    camBear=lerpAng(camBear,h,1-Math.exp(-dt*2.5));
-    const f=autoCam&&!arrived?manFactor():0, k=1-Math.exp(-dt*2.2);
+    veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30));
+  }else if(mode==='gps'&&gps){
+    const k=1-Math.exp(-dt*2.5);
+    smPos=[smPos[0]+(gps.p[0]-smPos[0])*k,smPos[1]+(gps.p[1]-smPos[1])*k];
+    if(route&&onRoute){d+=(dTarget-d)*k; veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
+    else {veh=smPos; vh=gpsHead}
+  }else if(route){veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
+  if(explore&&route&&performance.now()-lastTouch>20000) recenter(); // torna da solo alla guida dopo 20 s
+  if(!explore){
+    camBear=lerpAng(camBear,vh,1-Math.exp(-dt*2.5));
+    const f=autoCam&&route&&!arrived?manFactor():0, k=1-Math.exp(-dt*2.2);
     camPitch+=(pitch+(Math.min(pitch,MAN_PITCH)-pitch)*f-camPitch)*k;
     camZoom+=(zoom-MAN_ZOOM_OUT*f-camZoom)*k;
-    map.jumpTo({center:p,bearing:camBear,pitch:camPitch,zoom:camZoom});
-    const sp=map.project(p), rel=((h-camBear+540)%360)-180;
-    arrow.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${Math.min(60,camPitch*.85)}deg) rotate(${rel}deg)`;
-    if(roundOn&&lastBuild&&Math.abs(p[0]-lastBuild[0])*80000+Math.abs(p[1]-lastBuild[1])*111000>350) scheduleBuild(100);
-    if(t-lastSrc>200){lastSrc=t;const i=idxAt(d);map.getSource('route').setData(line([p,...route.slice(i+1)]));hud()}
+    let c=veh;
+    if(recT<1){recT=Math.min(1,recT+dt/.9);const e=recT*recT*(3-2*recT);c=[recFrom[0]+(veh[0]-recFrom[0])*e,recFrom[1]+(veh[1]-recFrom[1])*e]}
+    map.jumpTo({center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
   }
+  const sp=map.project(veh), W=$('stage').clientWidth, H=$('stage').clientHeight;
+  const vis=sp.x>-60&&sp.y>-60&&sp.x<W+60&&sp.y<H+60;
+  arrow.style.display=vis?'':'none';
+  if(vis){const rel=((vh-map.getBearing()+540)%360)-180;
+    arrow.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${Math.min(60,map.getPitch()*.85)}deg) rotate(${rel}deg)`}
+  if(roundOn&&lastBuild&&Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350) scheduleBuild(100);
+  if(t-lastSrc>200){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
   requestAnimationFrame(frame);
 }
 function pad(){const H=$('stage').clientHeight;map.setPadding({top:H*.42,bottom:0,left:0,right:0})}
@@ -443,6 +541,7 @@ map.on('load',async()=>{
   nightify(); pad();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
+  map.addSource('pick',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   map.addLayer({id:'route-glow',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,10,19,70],'line-blur':['interpolate',['linear'],['zoom'],14,6,19,30],'line-opacity':.35}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'route-core',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,4,19,28]}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c9f4ff','line-width':['interpolate',['exponential',1.6],['zoom'],14,1,19,6],'line-opacity':.8}},map.getLayer('rb0')?'rb0':undefined);
@@ -453,15 +552,32 @@ map.on('load',async()=>{
   map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
   map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
-  setRoute(await getRoute(START,DEMO_END));
+  map.addLayer({id:'pick-pin',type:'circle',source:'pick',paint:{'circle-radius':11,'circle-color':'#ffb547','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
+  setMode('sim');
+  startGps();
+  const demo=await getRoute(START,DEMO_END);
+  if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
   requestAnimationFrame(frame);
 });
 map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded&&roundOn)scheduleBuild()});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg('Impossibile caricare le mappe (serve connessione a internet).')});
-map.on('click',async e=>{
-  if(!route) return; const from=ptAt(d); dest=[e.lngLat.lng,e.lngLat.lat];
-  msg('Ricalcolo percorso…',1200); setRoute(await getRoute(from,dest)); playing=true; $('play').textContent='Pausa';
+map.on('click',e=>{ // scelta destinazione con conferma
+  pending=[e.lngLat.lng,e.lngLat.lat];
+  map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
+  $('pkd').textContent='A '+fmtD(hav(veh,pending))+' in linea d’aria';
+  $('pick').hidden=false;
 });
+$('pkgo').onclick=async()=>{
+  if(!pending) return; dest=pending; pending=null; $('pick').hidden=true;
+  map.getSource('pick').setData({type:'FeatureCollection',features:[]});
+  msg('Calcolo percorso…',1500);
+  const from=mode==='gps'&&gps?gps.p:veh;
+  setRoute(await getRoute(from,dest)); dTarget=0; firstMatch=true; onRoute=true;
+  if(mode==='sim'){playing=true;$('play').textContent='Pausa'}
+  explore=true; recenter();
+};
+$('pkno').onclick=()=>{pending=null;$('pick').hidden=true;map.getSource('pick').setData({type:'FeatureCollection',features:[]})};
+$('recenter').onclick=recenter;
 window.addEventListener('resize',()=>{map.resize();pad()});
 
 // ---------- controlli ----------
@@ -484,7 +600,9 @@ $('theme').onchange=e=>setTheme(e.target.value);
 $('win').onclick=()=>{winOn=!winOn;const b=$('win');b.classList.toggle('on',winOn);b.setAttribute('aria-pressed',winOn);b.textContent='Finestre: '+(winOn?'attive':'disattivate');applyRound()};
 $('round').onclick=()=>{roundOn=!roundOn;const b=$('round');b.classList.toggle('on',roundOn);b.setAttribute('aria-pressed',roundOn);b.textContent='Edifici arrotondati: '+(roundOn?'attivi':'spenti');applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
-$('restart').onclick=async()=>{setRoute(await getRoute(START,dest));playing=true;$('play').textContent='Pausa'};
+$('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent='Pausa'};
+$('mode').onchange=e=>{modeChosen=true;setMode(e.target.value);if(e.target.value==='gps'&&!gps)startGps();if(e.target.value==='sim'&&!route)msg('Tocca la mappa per scegliere dove arrivare: la simulazione parte dalla posizione attuale.',3500)};
+$('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
 }
 </script>
 </body>
