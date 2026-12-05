@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Nav 3D – prototipo grafico</title>
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="preconnect" href="https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com" crossorigin>
+<link rel="preconnect" href="https://s3.amazonaws.com" crossorigin>
+<link rel="preconnect" href="https://router.project-osrm.org" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -213,11 +218,12 @@ const NEAR_M=22, GLASS=.4; // edifici entro ~22 m dal percorso: opacità 40% (tr
 let roundOn=true, lastBuild=null, buildT=0, winOn=true, ovtLayer=null, bldSrc='osm';
 // ---------- edifici Overture Maps (OSM + Microsoft + Google + Esri), archivio PMTiles letto a pezzi ----------
 const OVT_URL='https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles';
+let ovtInfo=null; // intestazione e metadati richiesti subito, in parallelo allo stile della mappa
+try{const proto=new pmtiles.Protocol();maplibregl.addProtocol('pmtiles',proto.tile);const pm=new pmtiles.PMTiles(OVT_URL);proto.add(pm);
+  ovtInfo=Promise.all([pm.getHeader(),pm.getMetadata()]);ovtInfo.catch(()=>{})}catch(e){ovtInfo=Promise.reject(e);ovtInfo.catch(()=>{})}
 async function setupOverture(){
   try{
-    const proto=new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles',proto.tile);
-    const pm=new pmtiles.PMTiles(OVT_URL); proto.add(pm);
-    const [hd,md]=await Promise.all([pm.getHeader(),pm.getMetadata()]);
+    const [hd,md]=await ovtInfo;
     const ls=(md&&md.vector_layers||[]).map(l=>l.id);
     ovtLayer=ls.find(id=>/building/.test(id)&&!/part/.test(id))||ls[0];
     if(!ovtLayer) throw new Error('nessun livello edifici');
@@ -230,7 +236,7 @@ async function setupOverture(){
     $('bldst').textContent='Edifici: OpenStreetMap (Overture non raggiungibile)';
   }
 }
-const WIN_R=650, WIN_MAX=45000, FLOOR=3.2;
+const WIN_R=650, WIN_MAX=25000, FLOOR=3.2;
 // finestre: piccoli volumi sporgenti 12 cm dalla facciata, un'unica griglia per piano proporzionata all'edificio
 function addWindows(ring,o,kx,ky,base,h,area,out,seed){
   const n=ring.length-1; let sa=0; for(let i=0;i<n;i++) sa+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
@@ -273,11 +279,17 @@ function applyRound(){
   for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man')){
     const mine=RB.includes(l.id)||l.id.startsWith('win');
     if(l.id.startsWith('win')&&!winOn){try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}continue}
-    try{map.setLayoutProperty(l.id,'visibility',(mine===roundOn)?'visible':'none')}catch(e){}
+    const show=mine?roundOn&&roundReady:!(roundOn&&roundReady); // finché gli arrotondati non sono pronti restano i blocchi semplici
+    try{map.setLayoutProperty(l.id,'visibility',show?'visible':'none')}catch(e){}
   }
   if(roundOn) scheduleBuild(0);
 }
-function scheduleBuild(ms=400){clearTimeout(buildT);buildT=setTimeout(buildRounded,ms)}
+let roundReady=false, buildPending=false;
+function scheduleBuild(ms=400){ // a frequenza limitata: durante il caricamento non rimanda all'infinito
+  if(buildPending&&ms>0) return;
+  clearTimeout(buildT); buildPending=true;
+  buildT=setTimeout(()=>{buildPending=false;buildRounded()},ms);
+}
 // altezza: dato OSM se presente, altrimenti piani simulati da superficie e "seme" stabile per edificio
 function hash(x,y){const s=Math.sin(x*12.9898+y*78.233)*43758.5453;return s-Math.floor(s)}
 function simHeight(rh,area,cx,cy){
@@ -338,11 +350,11 @@ function buildRounded(){
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
         L[3].push({type:'Feature',properties:{h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
-        if(winOn&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h+.9,area,L[5],o[0]*997+o[1]*1013);
+        if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h+.9,area,L[5],o[0]*997+o[1]*1013);
         continue;
       }
       const tall=h-base>4;
-      if(winOn&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
+      if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
       L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
         L[1].push({type:'Feature',properties:{h:h-.3,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,.55),o,kx,ky)]}});
@@ -352,6 +364,7 @@ function buildRounded(){
   }
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
+  if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()} // poi aggiunge le finestre in un secondo passaggio
 }
 function styleExt(id){
   if(id.startsWith('win')) return styleWin(id);
@@ -416,13 +429,33 @@ function manFactor(){ // 0 = camera scelta dall'utente, 1 = vista ravvicinata da
     f=Math.max(f,k>MAN_FULL?(MAN_BEFORE-k)/(MAN_BEFORE-MAN_FULL):1)}
   return f*f*(3-2*f); // smoothstep
 }
+// ---------- precaricamento: scarica in anticipo mappa e rilievo dei prossimi ~3 km ----------
+const prefetched=new Set(); let lastPref=-1e9;
+const t2x=(lng,z)=>Math.floor((lng+180)/360*2**z), t2y=(lat,z)=>{const r=rad(lat);return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
+function prefetchAhead(){
+  if(!route) return; lastPref=d;
+  const src=map.getSource('openmaptiles'), tpl=src&&src.tiles&&src.tiles[0];
+  const jobs=[];
+  for(let x=d;x<=Math.min(total,d+3000);x+=150){
+    const p=ptAt(x);
+    for(const[z,u]of[[14,tpl],[12,DEM.tiles[0]]]){ if(!u) continue;
+      const tx=t2x(p[0],z),ty=t2y(p[1],z);
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+        const url=u.replace('{z}',z).replace('{x}',tx+i).replace('{y}',ty+j);
+        if(!prefetched.has(url)){prefetched.add(url);jobs.push(url)}
+      }
+    }
+  }
+  let k=0; const next=()=>{if(k<jobs.length){fetch(jobs[k++],{mode:'cors',priority:'low'}).catch(()=>{}).finally(next)}};
+  for(let n=0;n<4;n++) next(); // 4 richieste in parallelo, a bassa priorità rispetto a quelle visibili
+}
 function setRoute(r){
   route=r.coords; steps=r.steps; avgMs=r.ms; cum=[0];
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
   total=cum[cum.length-1]; d=0; arrived=false; camBear=brg(route[0],ptAt(25));
   buildArrows();
   map.getSource('route').setData(line(route));
-  scheduleBuild(0);
+  scheduleBuild(0); lastPref=-1e9; setTimeout(prefetchAhead,1500);
   map.getSource('dest').setData({type:'Feature',geometry:{type:'Point',coordinates:route[route.length-1]}});
 }
 const line=c=>({type:'Feature',geometry:{type:'LineString',coordinates:c.length>1?c:[c[0],c[0]]}});
@@ -559,6 +592,7 @@ function frame(t){
   arrow.style.display=vis?'':'none';
   if(vis){const rel=((vh-map.getBearing()+540)%360)-180;
     arrow.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${Math.min(60,map.getPitch()*.85)}deg) rotate(${rel}deg)`}
+  if(route&&d-lastPref>500) prefetchAhead();
   if(roundOn&&lastBuild&&Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350) scheduleBuild(100);
   if(t-lastSrc>200){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
   requestAnimationFrame(frame);
@@ -582,12 +616,12 @@ map.on('load',async()=>{
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   map.addLayer({id:'pick-pin',type:'circle',source:'pick',paint:{'circle-radius':11,'circle-color':'#ffb547','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   setMode('sim');
+  requestAnimationFrame(frame);
   startGps();
   const demo=await getRoute(START,DEMO_END);
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
-  requestAnimationFrame(frame);
 });
-map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt')&&e.isSourceLoaded&&roundOn)scheduleBuild()});
+map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg('Impossibile caricare le mappe (serve connessione a internet).')});
 map.on('click',e=>{ // scelta destinazione con conferma
   pending=[e.lngLat.lng,e.lngLat.lat];
