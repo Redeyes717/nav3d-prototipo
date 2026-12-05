@@ -342,24 +342,44 @@ const NAMED_COL={white:'#f2f2f0',grey:'#9aa0a6',gray:'#9aa0a6',lightgrey:'#c8cbd
 function parseCol(v){if(!v)return null;v=String(v).trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(v))return v;if(/^#[0-9a-f]{3}$/.test(v))return '#'+[...v.slice(1)].map(x=>x+x).join('');return NAMED_COL[v.replace(/[\s_-]/g,'')]||null}
 const themeCol=col=>C===THEMES.day?mixHex(col,'#ffffff',.12):mixHex(col,'#0b1224',.58); // di notte i colori reali restano riconoscibili ma smorzati
 const LMC={facade:'#efe6d2',facade2:'#e2d5bb',roof:'#b5523b',dome:'#8a98a8',lantern:'#efe6d2'};
-function scaleRing(r,s){const n=r.length-1;let cx=0,cy=0;for(let i=0;i<n;i++){cx+=r[i][0];cy+=r[i][1]}cx/=n;cy/=n;return r.map(q=>[cx+(q[0]-cx)*s,cy+(q[1]-cy)*s])}
-// tetto a cupola, cipolla, piramide, falde: approssimato con anelli impilati che si restringono
-const PROFILE={dome:[1,.97,.9,.78,.6,.33],round:[1,.97,.9,.78,.6,.33],onion:[1.08,1.18,1.12,.92,.6,.3,.12],pyramidal:[1,.75,.5,.25],cone:[1,.75,.5,.25],hipped:[1,.8,.55,.3],gabled:[1,.72,.45,.2],skillion:[1,.7,.4],mansard:[1,.82,.7,.4]};
+// profili ad alta risoluzione: più anelli = curve più morbide
+const prof=(n,f)=>Array.from({length:n},(_,i)=>f((i+.5)/n));
+const PROFILE={
+  dome:prof(16,t=>Math.sqrt(Math.max(0,1-t*t))), round:prof(16,t=>Math.sqrt(Math.max(0,1-t*t))),
+  onion:prof(18,t=>Math.max(.04,(1+.42*Math.sin(Math.PI*Math.min(1,t*1.55)))*Math.pow(1-t,.75))),
+  pyramidal:prof(10,t=>1-t), cone:prof(12,t=>1-t), hipped:prof(9,t=>1-t*.95), gabled:prof(9,t=>1-t*.95), skillion:prof(5,t=>1-t*.9),
+  mansard:prof(8,t=>t<.5?1-t*.35:.82-(t-.5)*1.5), gambrel:prof(8,t=>t<.5?1-t*.35:.82-(t-.5)*1.5), saltbox:prof(8,t=>1-t*.95)};
+function ringInfo(r){const n=r.length-1;let cx=0,cy=0;for(let i=0;i<n;i++){cx+=r[i][0];cy+=r[i][1]}cx/=n;cy/=n;let a=0,mx=0;for(let i=0;i<n;i++){a+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1];mx=Math.max(mx,Math.hypot(r[i][0]-cx,r[i][1]-cy))}return{cx,cy,area:Math.abs(a)/2,rmax:mx}}
+function densify(r){ // piante quasi circolari (cupole, tamburi, torri tonde) ricampionate come cerchi lisci
+  const I=ringInfo(r); if(r.length<7||I.area<Math.PI*I.rmax*I.rmax*.86) return r;
+  const rr=Math.sqrt(I.area/Math.PI), k=Math.min(64,Math.max(32,Math.round(rr*4))), o=[];
+  for(let i=0;i<k;i++){const a=i/k*Math.PI*2;o.push([I.cx+Math.cos(a)*rr,I.cy+Math.sin(a)*rr])}o.push(o[0]);return o;
+}
+function scaleRing(r,s){const I=ringInfo(r);return r.map(q=>[I.cx+(q[0]-I.cx)*s,I.cy+(q[1]-I.cy)*s])}
 function roofStack(ring,o,kx,ky,z0,rh,shape,col,out){
   const pr=PROFILE[shape]; if(!pr||rh<=.3) return;
   const n=pr.length;
   for(let i=0;i<n;i++) out.push({type:'Feature',properties:{b:z0+rh*i/n,h:z0+rh*(i+1)/n,col},geometry:{type:'Polygon',coordinates:[toLL(scaleRing(ring,pr[i]),o,kx,ky)]}});
 }
 function lmPart(ring,o,kx,ky,area,P,out){
+  ring=densify(ring);
   const shape=(P.roof_shape||'').toLowerCase(), base=P.min_height||(P.min_floor?P.min_floor*FLOOR:0);
   let top=P.height||(P.num_floors?P.num_floors*FLOOR+base:0)||base+6;
   let rh=P.roof_height||0;
   if(!rh&&PROFILE[shape]) rh=/dome|round|onion/.test(shape)?Math.min(Math.sqrt(area/Math.PI)*.95,(top-base)*.6):Math.min(Math.sqrt(area)*.35,(top-base)*.5);
   const wall=Math.max(base,top-rh), fc=themeCol(parseCol(P.facade_color||P.colour)||LMC.facade), rc=themeCol(parseCol(P.roof_color)||(/dome|onion/.test(shape)?LMC.dome:LMC.roof));
-  if(wall>base+.2) out.push({type:'Feature',properties:{b:base,h:wall,col:fc},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
+  const fcd=mixHex(fc,'#000000',.14);
+  if(wall>base+.2){
+    out.push({type:'Feature',properties:{b:base,h:wall,col:fc},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
+    if(wall-base>4){ // cornici: zoccolo e cornicione leggermente sporgenti
+      const k=1+Math.min(.04,.5/Math.max(4,Math.sqrt(area)));
+      out.push({type:'Feature',properties:{b:base,h:base+Math.min(1.2,(wall-base)*.08),col:fcd},geometry:{type:'Polygon',coordinates:[toLL(scaleRing(ring,k),o,kx,ky)]}});
+      out.push({type:'Feature',properties:{b:wall-Math.min(.9,(wall-base)*.06),h:wall,col:fcd},geometry:{type:'Polygon',coordinates:[toLL(scaleRing(ring,k*1.01),o,kx,ky)]}});
+    }
+  }
   roofStack(ring,o,kx,ky,wall,top-wall,shape,rc,out);
 }
-// chiesa ricostruita dalla pianta: navata, tetto a capanna, campanile, cupola per cattedrali e basiliche
+// chiesa ricostruita dalla pianta, con più dettaglio: contrafforti, cornici, campanile con lesene e cuspide, cupola su tamburo con lesene e lanterna
 function lmChurch(ring,o,kx,ky,area,h,P,out){
   const n=ring.length-1; let best=0,ang=0;
   for(let i=0;i<n;i++){const a=ring[i],b=ring[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ang=Math.atan2(b[1]-a[1],b[0]-a[0])}}
@@ -368,21 +388,44 @@ function lmChurch(ring,o,kx,ky,area,h,P,out){
   let [s0,s1,t0,t1]=ext(); if(t1-t0>s1-s0){[u,v]=[v,[-u[0],-u[1]]];[s0,s1,t0,t1]=ext()}
   const L=s1-s0, W=t1-t0, tc=(t0+t1)/2, P2=(s,t)=>[s*u[0]+t*v[0],s*u[1]+t*v[1]];
   const rect=(a0,a1,b0,b1)=>{const r=[P2(a0,b0),P2(a1,b0),P2(a1,b1),P2(a0,b1)];r.push(r[0]);return toLL(r,o,kx,ky)};
-  const disc=(s,t,r,k=14)=>{const c=P2(s,t),q=[];for(let i=0;i<k;i++){const a=i/k*Math.PI*2;q.push([c[0]+Math.cos(a)*r,c[1]+Math.sin(a)*r])}q.push(q[0]);return toLL(q,o,kx,ky)};
+  const disc=(s,t,r,k=40)=>{const c=P2(s,t),q=[];for(let i=0;i<k;i++){const a=i/k*Math.PI*2;q.push([c[0]+Math.cos(a)*r,c[1]+Math.sin(a)*r])}q.push(q[0]);return toLL(q,o,kx,ky)};
   const add=(g,b,hh,col)=>out.push({type:'Feature',properties:{b,h:hh,col},geometry:{type:'Polygon',coordinates:[g]}});
-  const F=themeCol(parseCol(P.facade_color)||LMC.facade), F2=themeCol(LMC.facade2), R=themeCol(parseCol(P.roof_color)||LMC.roof), D=themeCol(LMC.dome);
+  const F=themeCol(parseCol(P.facade_color)||LMC.facade), F2=themeCol(LMC.facade2), FD=mixHex(F,'#000000',.16), R=themeCol(parseCol(P.roof_color)||LMC.roof), D=themeCol(LMC.dome), DK=mixHex(F,'#000000',.55);
   const hw=h>8?Math.min(h*.72,26):Math.max(8,Math.min(W*.85,22)), rH=W*.36, big=/cathedral|basilica/.test(P.class||'')||area>1500;
+  // navata con zoccolo e cornicione
   add(toLL(ring,o,kx,ky),0,hw,F);
-  for(let i=0;i<4;i++){const k=1-i/4;add(rect(s0,s1,tc-W/2*k,tc+W/2*k),hw+rH*i/4,hw+rH*(i+1)/4,R)}
+  add(toLL(scaleRing(ring,1.012),o,kx,ky),0,.9,FD);
+  add(toLL(scaleRing(ring,1.018),o,kx,ky),hw-.7,hw,FD);
+  // contrafforti lungo i fianchi
+  const nb=Math.max(2,Math.floor(L/7));
+  for(let i=1;i<nb;i++){const s=s0+L*i/nb;for(const side of[-1,1]){const t=side<0?t0:t1;add(rect(s-.55,s+.55,t+side*-.2,t+side*1.1),0,hw*.82,F2)}}
+  // tetto a capanna morbido
+  PROFILE.gabled.forEach((k,i)=>add(rect(s0-.3,s1+.3,tc-(W/2+.3)*k,tc+(W/2+.3)*k),hw+rH*i/9,hw+rH*(i+1)/9,R));
+  // timpano in facciata
+  for(let i=0;i<6;i++){const k=1-(i+.5)/6;add(rect(s0-.45,s0+.15,tc-W/2*k,tc+W/2*k),hw+rH*i/6,hw+rH*(i+1)/6,F)}
+  // campanile con lesene, celle campanarie, cornici e cuspide
   const a=Math.max(3.5,Math.min(W*.3,9)), th=hw+Math.max(10,Math.min(L*.6,45)), ts=s0+a/2+.3, tt=t1-a/2-.3;
   add(rect(ts-a/2,ts+a/2,tt-a/2,tt+a/2),0,th,F2);
-  add(rect(ts-a/2-.25,ts+a/2+.25,tt-a/2-.25,tt+a/2+.25),th-4.2,th-3.7,F); // cornice della cella campanaria
-  [1,.7,.42,.16].forEach((k,i)=>add(rect(ts-a/2*k,ts+a/2*k,tt-a/2*k,tt+a/2*k),th+a*.3*i,th+a*.3*(i+1),R));
+  for(const ds of[-1,1])for(const dt of[-1,1]) add(rect(ts+ds*a/2-.35,ts+ds*a/2+.35,tt+dt*a/2-.35,tt+dt*a/2+.35),0,th,F);
+  for(const z of[th*.42,th-5.2,th]) add(rect(ts-a/2-.3,ts+a/2+.3,tt-a/2-.3,tt+a/2+.3),z-.45,z,FD);
+  for(const ds of[-1,1]){add(rect(ts+ds*a/2-.05,ts+ds*a/2+.05,tt-a*.22,tt+a*.22),th-4.4,th-1.2,DK);add(rect(ts-a*.22,ts+a*.22,tt+ds*a/2-.05,tt+ds*a/2+.05),th-4.4,th-1.2,DK)}
+  const sp=a*1.4;
+  for(let i=0;i<10;i++){const k=1-(i+.5)/10;add(disc(ts,tt,a*.5*k*1.05,8),th+sp*i/10,th+sp*(i+1)/10,R)}
+  add(disc(ts,tt,.12,6),th+sp,th+sp+1.6,FD);
   if(big){
     const r=Math.min(W*.36,22), ds=s0+L*.68, drumTop=hw+rH+r*.55;
-    add(disc(ds,tc,r),hw,drumTop,F);
-    PROFILE.dome.forEach((k,i)=>add(disc(ds,tc,r*k),drumTop+r*.9*i/6,drumTop+r*.9*(i+1)/6,D));
-    add(disc(ds,tc,r*.17,10),drumTop+r*.9,drumTop+r*1.25,F); add(disc(ds,tc,r*.1,8),drumTop+r*1.25,drumTop+r*1.4,D);
+    add(disc(ds,tc,r,48),hw,drumTop,F);
+    const np=Math.max(12,Math.round(r*2));
+    for(let i=0;i<np;i++){const an=i/np*Math.PI*2;add(disc(ds+Math.cos(an)*r*1.01,tc+Math.sin(an)*r*1.01,Math.max(.35,r*.04),6),hw+rH*.6,drumTop,F2)}
+    add(disc(ds,tc,r*1.06,48),drumTop-.6,drumTop,FD);
+    const dh=r*.95;
+    PROFILE.dome.forEach((k,i)=>add(disc(ds,tc,r*k,48),drumTop+dh*i/16,drumTop+dh*(i+1)/16,D));
+    // costoloni della cupola: sottili nervature sui meridiani
+    for(let j=0;j<8;j++){const an=j/8*Math.PI*2;PROFILE.dome.slice(0,14).forEach((k,i)=>{const rr=r*k;add(disc(ds+Math.cos(an)*rr,tc+Math.sin(an)*rr,Math.max(.25,r*.03),5),drumTop+dh*i/16,drumTop+dh*(i+1)/16,F2)})}
+    const lt=drumTop+dh, lr=r*.17;
+    add(disc(ds,tc,lr,20),lt-.5,lt+r*.32,F); add(disc(ds,tc,lr*1.15,20),lt+r*.32,lt+r*.36,FD);
+    prof(8,t=>Math.sqrt(1-t*t)).forEach((k,i)=>add(disc(ds,tc,lr*k,20),lt+r*.36+lr*i/8,lt+r*.36+lr*(i+1)/8,D));
+    add(disc(ds,tc,lr*.25,10),lt+r*.36+lr,lt+r*.36+lr+1.2,FD); add(disc(ds,tc,.09,5),lt+r*.36+lr+1.2,lt+r*.36+lr+3,FD);
   }
 }
 
