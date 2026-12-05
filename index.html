@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -101,46 +101,47 @@ body.day #stage{background:#eceee8}
       <path d="M60 18 L60 74 L32 88 Z" fill="#000" opacity=".12"/>
     </svg>
   </div>
-  <div id="turn" class="card"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname">Calcolo percorso…</div></div></div>
+  <div id="turn" class="card"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname" data-i18n="calc_route">Calcolo percorso…</div></div></div>
   <div id="speed" class="card"><div><b id="kmh">0</b><span>km/h</span></div></div>
-  <div id="camalert" class="card" hidden><span class="ci"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2" fill="#fff"/><path d="M17 10l4-2v8l-4-2z" fill="#fff"/><circle cx="10" cy="12" r="2.6" fill="#e0202e"/></svg></span><div><b>Autovelox</b> <span id="cama-v"></span><div id="cama-d"></div></div></div>
-  <div id="hint" class="card">Pizzica e trascina la mappa, poi tocca il punto di arrivo</div>
+  <div id="camalert" class="card" hidden><span class="ci"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2" fill="#fff"/><path d="M17 10l4-2v8l-4-2z" fill="#fff"/><circle cx="10" cy="12" r="2.6" fill="#e0202e"/></svg></span><div><b data-i18n="cam_alert">Autovelox</b> <span id="cama-v"></span><div id="cama-d"></div></div></div>
+  <div id="hint" class="card" data-i18n="hint">Pizzica e trascina la mappa, poi tocca il punto di arrivo</div>
   <div id="bar" class="card">
-    <div class="kv eta"><b id="eta">--:--</b><span>arrivo</span></div>
+    <div class="kv eta"><b id="eta">--:--</b><span data-i18n="arrival_lbl">arrivo</span></div>
     <div class="kv"><b id="rem">--</b><span>min</span></div>
     <div class="kv"><b id="km">--</b><span>km</span></div>
     <div class="sp"></div>
-    <button id="simbtn" title="Simula la navigazione dalla partenza all'arrivo">Simula</button>
-    <button id="play" aria-label="Pausa">Pausa</button>
-    <button id="mult" aria-label="Velocità simulazione">×1</button>
-    <button id="stop">Stop</button>
-    <button id="cfg" aria-expanded="false">Grafica</button>
+    <button id="simbtn" data-i18n="sim" data-i18n-title="sim_title">Simula</button>
+    <button id="play">Pausa</button>
+    <button id="mult" data-i18n-aria="sim_speed">×1</button>
+    <button id="stop" data-i18n="stop">Stop</button>
+    <button id="cfg" aria-expanded="false" data-i18n="cfg">Grafica</button>
   </div>
-  <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Esagerazione altezza edifici"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
-  <button id="recenter" class="card" hidden>Ricentra</button>
-  <div id="pick" class="card" hidden><div><b>Arrivo qui?</b><div id="pkd" class="s"></div></div><button id="pkgo" class="on">Avvia navigazione</button><button id="pksim">Simula</button><button id="pkno">Annulla</button></div>
+  <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" min="0.2" max="3" step="0.1" value="1" data-i18n-aria="hs_aria"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <button id="recenter" class="card" hidden data-i18n="recenter">Ricentra</button>
+  <div id="pick" class="card" hidden><div><b data-i18n="pick_q">Arrivo qui?</b><div id="pkd" class="s"></div></div><button id="pkgo" class="on" data-i18n="pick_go">Avvia navigazione</button><button id="pksim" data-i18n="sim">Simula</button><button id="pkno" data-i18n="cancel">Annulla</button></div>
   <div id="panel" class="card">
-    <label>Posizione<select id="mode"><option value="gps">GPS reale</option><option value="sim">Simulazione</option></select></label>
-    <div id="gpsst" style="font-size:12px;color:var(--mute)">GPS non ancora attivo</div>
-    <button id="gpsbtn">Usa la mia posizione</button>
-    <label>Schermo<select id="frame"><option value="">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
-    <label>Inclinazione camera <input id="pitch" type="range" min="40" max="80" value="66"></label>
-    <label>Zoom <input id="zoom" type="range" min="15" max="21.5" step=".1" value="17.4"></label>
-    <label>Larghezza percorso <span id="rwv">14 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="14"></label>
-    <label>Dimensione freccia <input id="asz" type="range" min="0.3" max="1.5" step="0.05" value="0.65"></label>
-    <label>Altezza edifici <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
-    <label>Rilievo montagne (esagerazione) <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
-    <button id="terr" class="on" aria-pressed="true">Rilievo 3D: attivo</button>
-    <button id="arrows" class="on" aria-pressed="true">Frecce di manovra: attive</button>
-    <button id="autocam" class="on" aria-pressed="true">Zoom automatico alle svolte: attivo</button>
-    <label>Modalità<select id="theme"><option value="auto">Automatica (giorno 7–18)</option><option value="night">Notte</option><option value="day">Giorno</option></select></label>
-    <button id="win" class="on" aria-pressed="true">Finestre: attive</button>
-    <div id="bldst" style="font-size:12px;color:var(--mute)">Edifici: caricamento…</div>
-    <button id="camsbtn" class="on" aria-pressed="true">Autovelox: attivi</button>
-    <div id="camst" style="font-size:12px;color:var(--mute)">Autovelox: caricamento…</div>
-    <button id="round" class="on" aria-pressed="true">Edifici arrotondati: attivi</button>
-    <label>Velocità simulata (km/h) <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
-    <button id="restart">Ricomincia percorso</button>
+    <label><span data-i18n="pos_l">Posizione</span><select id="mode"><option value="gps" data-i18n="gps_real">GPS reale</option><option value="sim" data-i18n="simulation">Simulazione</option></select></label>
+    <div id="gpsst" style="font-size:12px;color:var(--mute)" data-k="gps_idle">GPS non ancora attivo</div>
+    <button id="gpsbtn" data-i18n="use_pos">Usa la mia posizione</button>
+    <label><span data-i18n="screen">Schermo</span><select id="frame"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
+    <label><span data-i18n="pitch_l">Inclinazione camera</span> <input id="pitch" type="range" min="40" max="80" value="66"></label>
+    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="17.4"></label>
+    <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">14 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="14"></label>
+    <label><span data-i18n="asz_l">Dimensione freccia</span> <input id="asz" type="range" min="0.3" max="1.5" step="0.05" value="0.65"></label>
+    <label><span data-i18n="bh_l">Altezza edifici</span> <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
+    <label><span data-i18n="exag_l">Rilievo montagne (esagerazione)</span> <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
+    <button id="terr" class="on" aria-pressed="true"></button>
+    <button id="arrows" class="on" aria-pressed="true"></button>
+    <button id="autocam" class="on" aria-pressed="true"></button>
+    <label><span data-i18n="lang_l">Lingua</span><select id="lang"></select></label>
+    <label><span data-i18n="theme_l">Modalità</span><select id="theme"><option value="auto" data-i18n="theme_auto">Automatica (giorno 7–18)</option><option value="night" data-i18n="night">Notte</option><option value="day" data-i18n="day">Giorno</option></select></label>
+    <button id="win" class="on" aria-pressed="true"></button>
+    <div id="bldst" style="font-size:12px;color:var(--mute)" data-k="bld_loading">Edifici: caricamento…</div>
+    <button id="camsbtn" class="on" aria-pressed="true"></button>
+    <div id="camst" style="font-size:12px;color:var(--mute)" data-k="cams_loading">Autovelox: caricamento…</div>
+    <button id="round" class="on" aria-pressed="true"></button>
+    <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
+    <button id="restart" data-i18n="restart">Ricomincia percorso</button>
   </div>
   <div id="msg" class="card" hidden></div>
 </div>
@@ -150,6 +151,90 @@ body.day #stage{background:#eceee8}
 <script>
 {
 const $=id=>document.getElementById(id);
+// ---------- lingue: rilevate dal dispositivo, modificabili dal pannello ----------
+const I18N={
+it:{calc_route:'Calcolo percorso…',hint:'Pizzica e trascina la mappa, poi tocca il punto di arrivo',arrival_lbl:'arrivo',sim:'Simula',sim_title:"Simula la navigazione dalla partenza all'arrivo",pause:'Pausa',play:'Avvia',sim_speed:'Velocità simulazione',stop:'Stop',cfg:'Grafica',hs_aria:'Esagerazione altezza edifici',recenter:'Ricentra',pick_q:'Arrivo qui?',pick_go:'Avvia navigazione',cancel:'Annulla',pick_dist:'A {d} in linea d’aria',pos_l:'Posizione',gps_real:'GPS reale',simulation:'Simulazione',gps_idle:'GPS non ancora attivo',use_pos:'Usa la mia posizione',screen:'Schermo',phone:'Telefono / intero',pitch_l:'Inclinazione camera',zoom_l:'Zoom',rw_l:'Larghezza percorso',asz_l:'Dimensione freccia',bh_l:'Altezza edifici',exag_l:'Rilievo montagne (esagerazione)',theme_l:'Modalità',theme_auto:'Automatica (giorno 7–18)',night:'Notte',day:'Giorno',kmhset_l:'Velocità simulata (km/h)',restart:'Ricomincia percorso',lang_l:'Lingua',lang_auto:'Automatica (dispositivo)',
+terr_on:'Rilievo 3D: attivo',terr_off:'Rilievo 3D: spento',arrows_on:'Frecce di manovra: attive',arrows_off:'Frecce di manovra: disattivate',autocam_on:'Zoom automatico alle svolte: attivo',autocam_off:'Zoom automatico alle svolte: disattivato',win_on:'Finestre: attive',win_off:'Finestre: disattivate',camsbtn_on:'Autovelox: attivi',camsbtn_off:'Autovelox: disattivati',round_on:'Edifici arrotondati: attivi',round_off:'Edifici arrotondati: spenti',
+bld_loading:'Edifici: caricamento…',bld_ovt:'Edifici: Overture Maps (fonte più completa)',bld_osm:'Edifici: OpenStreetMap (Overture non raggiungibile)',cams_loading:'Autovelox: caricamento…',cams_n:'Autovelox caricati: {n} (OpenStreetMap)',cams_err:'Autovelox: servizio non raggiungibile, riprovo tra poco',cam_alert:'Autovelox',gps_on:'GPS attivo · precisione {a} m',gps_denied:'Accesso alla posizione negato (Impostazioni › Privacy › Localizzazione › Siti web Safari)',gps_unavail:'Posizione non disponibile',gps_req:'Richiesta posizione…',
+m_route_fail:'Servizio percorsi non raggiungibile: uso una linea diretta di prova.',test_route:'Percorso di prova',destination:'Destinazione',m_found:'Posizione rilevata. Muovi la mappa con le dita e tocca il punto di arrivo.',m_reroute:'Ricalcolo percorso…',m_denied:'Posizione non consentita: uso il percorso simulato su Rieti.',m_nogps:'GPS non disponibile: uso il percorso simulato.',m_maperr:'Impossibile caricare le mappe (serve connessione a internet).',m_pickfirst:'Prima scegli una destinazione toccando la mappa.',m_simstop_gps:'Simulazione arrestata: torno alla posizione GPS.',m_simstop:'Simulazione arrestata. Premi Avvia o Simula per ripartire.',m_simpick:'Tocca la mappa per scegliere dove arrivare: la simulazione parte dalla posizione attuale.',
+choose_dest:'Scegli la destinazione',move_tap:'Muovi la mappa e tocca un punto',arrived:'Sei arrivato',
+T:{turn:'svolta {m}',depart:'parti','new name':'prosegui {m}',continue:'prosegui {m}',merge:'immettiti {m}',fork:'al bivio tieni {m}','end of road':'a fine strada svolta {m}','on ramp':'prendi la rampa {m}','off ramp':'esci {m}',roundabout:'alla rotonda',rotary:'alla rotonda',arrive:'arrivo',_:'prosegui {m}',uturn:'fai inversione a U'},
+M:{left:'a sinistra',right:'a destra','slight left':'leggermente a sinistra','slight right':'leggermente a destra','sharp left':'tutto a sinistra','sharp right':'tutto a destra',straight:'dritto'}},
+en:{calc_route:'Calculating route…',hint:'Pinch and drag the map, then tap your destination',arrival_lbl:'arrival',sim:'Simulate',sim_title:'Simulate navigation from start to destination',pause:'Pause',play:'Start',sim_speed:'Simulation speed',stop:'Stop',cfg:'Graphics',hs_aria:'Building height exaggeration',recenter:'Re-center',pick_q:'Go here?',pick_go:'Start navigation',cancel:'Cancel',pick_dist:'{d} as the crow flies',pos_l:'Position',gps_real:'Real GPS',simulation:'Simulation',gps_idle:'GPS not active yet',use_pos:'Use my location',screen:'Screen',phone:'Phone / full screen',pitch_l:'Camera tilt',zoom_l:'Zoom',rw_l:'Route width',asz_l:'Arrow size',bh_l:'Building height',exag_l:'Mountain relief (exaggeration)',theme_l:'Mode',theme_auto:'Automatic (day 7–18)',night:'Night',day:'Day',kmhset_l:'Simulated speed (km/h)',restart:'Restart route',lang_l:'Language',lang_auto:'Automatic (device)',
+terr_on:'3D terrain: on',terr_off:'3D terrain: off',arrows_on:'Maneuver arrows: on',arrows_off:'Maneuver arrows: off',autocam_on:'Auto zoom at turns: on',autocam_off:'Auto zoom at turns: off',win_on:'Windows: on',win_off:'Windows: off',camsbtn_on:'Speed cameras: on',camsbtn_off:'Speed cameras: off',round_on:'Rounded buildings: on',round_off:'Rounded buildings: off',
+bld_loading:'Buildings: loading…',bld_ovt:'Buildings: Overture Maps (most complete source)',bld_osm:'Buildings: OpenStreetMap (Overture unreachable)',cams_loading:'Speed cameras: loading…',cams_n:'Speed cameras loaded: {n} (OpenStreetMap)',cams_err:'Speed cameras: service unreachable, retrying soon',cam_alert:'Speed camera',gps_on:'GPS active · accuracy {a} m',gps_denied:'Location access denied (Settings › Privacy › Location Services › Safari Websites)',gps_unavail:'Location unavailable',gps_req:'Requesting location…',
+m_route_fail:'Routing service unreachable: using a straight test line.',test_route:'Test route',destination:'Destination',m_found:'Location found. Move the map with your fingers and tap your destination.',m_reroute:'Recalculating route…',m_denied:'Location not allowed: using the simulated route in Rieti.',m_nogps:'GPS unavailable: using the simulated route.',m_maperr:'Unable to load maps (internet connection required).',m_pickfirst:'First choose a destination by tapping the map.',m_simstop_gps:'Simulation stopped: back to your GPS location.',m_simstop:'Simulation stopped. Press Start or Simulate to restart.',m_simpick:'Tap the map to choose your destination: the simulation starts from your current position.',
+choose_dest:'Choose a destination',move_tap:'Move the map and tap a point',arrived:'You have arrived',
+T:{turn:'turn {m}',depart:'head out','new name':'continue {m}',continue:'continue {m}',merge:'merge {m}',fork:'keep {m} at the fork','end of road':'at the end of the road, turn {m}','on ramp':'take the ramp {m}','off ramp':'take the exit {m}',roundabout:'at the roundabout',rotary:'at the roundabout',arrive:'arrive',_:'continue {m}',uturn:'make a U-turn'},
+M:{left:'left',right:'right','slight left':'slight left','slight right':'slight right','sharp left':'sharp left','sharp right':'sharp right',straight:'straight'}},
+fr:{calc_route:"Calcul de l'itinéraire…",hint:'Pincez et faites glisser la carte, puis touchez votre destination',arrival_lbl:'arrivée',sim:'Simuler',sim_title:"Simuler la navigation du départ à l'arrivée",pause:'Pause',play:'Démarrer',sim_speed:'Vitesse de simulation',stop:'Arrêt',cfg:'Graphismes',hs_aria:'Exagération de la hauteur des bâtiments',recenter:'Recentrer',pick_q:'Aller ici ?',pick_go:'Démarrer la navigation',cancel:'Annuler',pick_dist:"À {d} à vol d'oiseau",pos_l:'Position',gps_real:'GPS réel',simulation:'Simulation',gps_idle:'GPS pas encore actif',use_pos:'Utiliser ma position',screen:'Écran',phone:'Téléphone / plein écran',pitch_l:'Inclinaison de la caméra',zoom_l:'Zoom',rw_l:"Largeur de l'itinéraire",asz_l:'Taille de la flèche',bh_l:'Hauteur des bâtiments',exag_l:'Relief des montagnes (exagération)',theme_l:'Mode',theme_auto:'Automatique (jour 7–18)',night:'Nuit',day:'Jour',kmhset_l:'Vitesse simulée (km/h)',restart:"Recommencer l'itinéraire",lang_l:'Langue',lang_auto:'Automatique (appareil)',
+terr_on:'Relief 3D : activé',terr_off:'Relief 3D : désactivé',arrows_on:'Flèches de manœuvre : activées',arrows_off:'Flèches de manœuvre : désactivées',autocam_on:'Zoom auto aux virages : activé',autocam_off:'Zoom auto aux virages : désactivé',win_on:'Fenêtres : activées',win_off:'Fenêtres : désactivées',camsbtn_on:'Radars : activés',camsbtn_off:'Radars : désactivés',round_on:'Bâtiments arrondis : activés',round_off:'Bâtiments arrondis : désactivés',
+bld_loading:'Bâtiments : chargement…',bld_ovt:'Bâtiments : Overture Maps (source la plus complète)',bld_osm:'Bâtiments : OpenStreetMap (Overture inaccessible)',cams_loading:'Radars : chargement…',cams_n:'Radars chargés : {n} (OpenStreetMap)',cams_err:'Radars : service inaccessible, nouvel essai bientôt',cam_alert:'Radar',gps_on:'GPS actif · précision {a} m',gps_denied:'Accès à la position refusé (Réglages › Confidentialité › Service de localisation › Sites web Safari)',gps_unavail:'Position indisponible',gps_req:'Demande de position…',
+m_route_fail:"Service d'itinéraire inaccessible : ligne droite de test utilisée.",test_route:'Itinéraire de test',destination:'Destination',m_found:'Position trouvée. Déplacez la carte avec les doigts et touchez votre destination.',m_reroute:"Recalcul de l'itinéraire…",m_denied:'Position non autorisée : itinéraire simulé à Rieti.',m_nogps:'GPS indisponible : itinéraire simulé.',m_maperr:'Impossible de charger les cartes (connexion internet requise).',m_pickfirst:"Choisissez d'abord une destination en touchant la carte.",m_simstop_gps:'Simulation arrêtée : retour à la position GPS.',m_simstop:'Simulation arrêtée. Appuyez sur Démarrer ou Simuler pour reprendre.',m_simpick:'Touchez la carte pour choisir la destination : la simulation part de la position actuelle.',
+choose_dest:'Choisissez la destination',move_tap:'Déplacez la carte et touchez un point',arrived:'Vous êtes arrivé',
+T:{turn:'tournez {m}',depart:'partez','new name':'continuez {m}',continue:'continuez {m}',merge:'insérez-vous {m}',fork:"à l'embranchement, restez {m}",'end of road':'au bout de la route, tournez {m}','on ramp':'prenez la bretelle {m}','off ramp':'prenez la sortie {m}',roundabout:'au rond-point',rotary:'au rond-point',arrive:'arrivée',_:'continuez {m}',uturn:'faites demi-tour'},
+M:{left:'à gauche',right:'à droite','slight left':'légèrement à gauche','slight right':'légèrement à droite','sharp left':'franchement à gauche','sharp right':'franchement à droite',straight:'tout droit'}},
+de:{calc_route:'Route wird berechnet…',hint:'Karte mit zwei Fingern zoomen und verschieben, dann Ziel antippen',arrival_lbl:'Ankunft',sim:'Simulieren',sim_title:'Navigation vom Start zum Ziel simulieren',pause:'Pause',play:'Start',sim_speed:'Simulationsgeschwindigkeit',stop:'Stopp',cfg:'Grafik',hs_aria:'Gebäudehöhe überhöhen',recenter:'Zentrieren',pick_q:'Hierhin?',pick_go:'Navigation starten',cancel:'Abbrechen',pick_dist:'{d} Luftlinie',pos_l:'Position',gps_real:'Echtes GPS',simulation:'Simulation',gps_idle:'GPS noch nicht aktiv',use_pos:'Meinen Standort verwenden',screen:'Bildschirm',phone:'Telefon / Vollbild',pitch_l:'Kameraneigung',zoom_l:'Zoom',rw_l:'Routenbreite',asz_l:'Pfeilgröße',bh_l:'Gebäudehöhe',exag_l:'Geländerelief (Überhöhung)',theme_l:'Modus',theme_auto:'Automatisch (Tag 7–18)',night:'Nacht',day:'Tag',kmhset_l:'Simulierte Geschwindigkeit (km/h)',restart:'Route neu starten',lang_l:'Sprache',lang_auto:'Automatisch (Gerät)',
+terr_on:'3D-Gelände: an',terr_off:'3D-Gelände: aus',arrows_on:'Abbiegepfeile: an',arrows_off:'Abbiegepfeile: aus',autocam_on:'Auto-Zoom beim Abbiegen: an',autocam_off:'Auto-Zoom beim Abbiegen: aus',win_on:'Fenster: an',win_off:'Fenster: aus',camsbtn_on:'Blitzer: an',camsbtn_off:'Blitzer: aus',round_on:'Abgerundete Gebäude: an',round_off:'Abgerundete Gebäude: aus',
+bld_loading:'Gebäude: werden geladen…',bld_ovt:'Gebäude: Overture Maps (vollständigste Quelle)',bld_osm:'Gebäude: OpenStreetMap (Overture nicht erreichbar)',cams_loading:'Blitzer: werden geladen…',cams_n:'Blitzer geladen: {n} (OpenStreetMap)',cams_err:'Blitzer: Dienst nicht erreichbar, neuer Versuch gleich',cam_alert:'Blitzer',gps_on:'GPS aktiv · Genauigkeit {a} m',gps_denied:'Standortzugriff verweigert (Einstellungen › Datenschutz › Ortungsdienste › Safari-Websites)',gps_unavail:'Standort nicht verfügbar',gps_req:'Standort wird angefragt…',
+m_route_fail:'Routing-Dienst nicht erreichbar: gerade Testlinie wird verwendet.',test_route:'Testroute',destination:'Ziel',m_found:'Standort gefunden. Karte mit den Fingern bewegen und Ziel antippen.',m_reroute:'Route wird neu berechnet…',m_denied:'Standort nicht erlaubt: simulierte Route in Rieti.',m_nogps:'GPS nicht verfügbar: simulierte Route.',m_maperr:'Karten können nicht geladen werden (Internetverbindung erforderlich).',m_pickfirst:'Wähle zuerst ein Ziel durch Antippen der Karte.',m_simstop_gps:'Simulation gestoppt: zurück zum GPS-Standort.',m_simstop:'Simulation gestoppt. Start oder Simulieren drücken, um neu zu beginnen.',m_simpick:'Tippe auf die Karte, um das Ziel zu wählen: Die Simulation startet am aktuellen Standort.',
+choose_dest:'Ziel wählen',move_tap:'Karte bewegen und Punkt antippen',arrived:'Sie haben Ihr Ziel erreicht',
+T:{turn:'{m} abbiegen',depart:'losfahren','new name':'{m} weiterfahren',continue:'{m} weiterfahren',merge:'{m} einfädeln',fork:'an der Gabelung {m} halten','end of road':'am Straßenende {m} abbiegen','on ramp':'Auffahrt {m} nehmen','off ramp':'Ausfahrt {m} nehmen',roundabout:'im Kreisverkehr',rotary:'im Kreisverkehr',arrive:'Ankunft',_:'{m} weiterfahren',uturn:'wenden'},
+M:{left:'links',right:'rechts','slight left':'leicht links','slight right':'leicht rechts','sharp left':'scharf links','sharp right':'scharf rechts',straight:'geradeaus'}},
+es:{calc_route:'Calculando ruta…',hint:'Pellizca y arrastra el mapa, luego toca tu destino',arrival_lbl:'llegada',sim:'Simular',sim_title:'Simular la navegación del inicio al destino',pause:'Pausa',play:'Iniciar',sim_speed:'Velocidad de simulación',stop:'Detener',cfg:'Gráficos',hs_aria:'Exageración de la altura de los edificios',recenter:'Recentrar',pick_q:'¿Ir aquí?',pick_go:'Iniciar navegación',cancel:'Cancelar',pick_dist:'A {d} en línea recta',pos_l:'Posición',gps_real:'GPS real',simulation:'Simulación',gps_idle:'GPS aún no activo',use_pos:'Usar mi ubicación',screen:'Pantalla',phone:'Teléfono / pantalla completa',pitch_l:'Inclinación de la cámara',zoom_l:'Zoom',rw_l:'Ancho de la ruta',asz_l:'Tamaño de la flecha',bh_l:'Altura de los edificios',exag_l:'Relieve de montañas (exageración)',theme_l:'Modo',theme_auto:'Automático (día 7–18)',night:'Noche',day:'Día',kmhset_l:'Velocidad simulada (km/h)',restart:'Reiniciar ruta',lang_l:'Idioma',lang_auto:'Automático (dispositivo)',
+terr_on:'Relieve 3D: activado',terr_off:'Relieve 3D: desactivado',arrows_on:'Flechas de maniobra: activadas',arrows_off:'Flechas de maniobra: desactivadas',autocam_on:'Zoom automático en giros: activado',autocam_off:'Zoom automático en giros: desactivado',win_on:'Ventanas: activadas',win_off:'Ventanas: desactivadas',camsbtn_on:'Radares: activados',camsbtn_off:'Radares: desactivados',round_on:'Edificios redondeados: activados',round_off:'Edificios redondeados: desactivados',
+bld_loading:'Edificios: cargando…',bld_ovt:'Edificios: Overture Maps (fuente más completa)',bld_osm:'Edificios: OpenStreetMap (Overture no disponible)',cams_loading:'Radares: cargando…',cams_n:'Radares cargados: {n} (OpenStreetMap)',cams_err:'Radares: servicio no disponible, reintentando pronto',cam_alert:'Radar',gps_on:'GPS activo · precisión {a} m',gps_denied:'Acceso a la ubicación denegado (Ajustes › Privacidad › Localización › Sitios web de Safari)',gps_unavail:'Ubicación no disponible',gps_req:'Solicitando ubicación…',
+m_route_fail:'Servicio de rutas no disponible: uso una línea recta de prueba.',test_route:'Ruta de prueba',destination:'Destino',m_found:'Ubicación encontrada. Mueve el mapa con los dedos y toca tu destino.',m_reroute:'Recalculando ruta…',m_denied:'Ubicación no permitida: uso la ruta simulada en Rieti.',m_nogps:'GPS no disponible: uso la ruta simulada.',m_maperr:'No se pueden cargar los mapas (se necesita conexión a internet).',m_pickfirst:'Primero elige un destino tocando el mapa.',m_simstop_gps:'Simulación detenida: vuelvo a la ubicación GPS.',m_simstop:'Simulación detenida. Pulsa Iniciar o Simular para reanudar.',m_simpick:'Toca el mapa para elegir el destino: la simulación parte de la posición actual.',
+choose_dest:'Elige el destino',move_tap:'Mueve el mapa y toca un punto',arrived:'Has llegado',
+T:{turn:'gira {m}',depart:'sal','new name':'continúa {m}',continue:'continúa {m}',merge:'incorpórate {m}',fork:'en la bifurcación, mantente {m}','end of road':'al final de la calle, gira {m}','on ramp':'toma la rampa {m}','off ramp':'toma la salida {m}',roundabout:'en la rotonda',rotary:'en la rotonda',arrive:'llegada',_:'continúa {m}',uturn:'da la vuelta'},
+M:{left:'a la izquierda',right:'a la derecha','slight left':'ligeramente a la izquierda','slight right':'ligeramente a la derecha','sharp left':'completamente a la izquierda','sharp right':'completamente a la derecha',straight:'recto'}},
+pt:{calc_route:'A calcular rota…',hint:'Belisque e arraste o mapa e toque no destino',arrival_lbl:'chegada',sim:'Simular',sim_title:'Simular a navegação da partida ao destino',pause:'Pausa',play:'Iniciar',sim_speed:'Velocidade da simulação',stop:'Parar',cfg:'Gráficos',hs_aria:'Exagero da altura dos edifícios',recenter:'Recentrar',pick_q:'Ir para aqui?',pick_go:'Iniciar navegação',cancel:'Cancelar',pick_dist:'A {d} em linha reta',pos_l:'Posição',gps_real:'GPS real',simulation:'Simulação',gps_idle:'GPS ainda não ativo',use_pos:'Usar a minha localização',screen:'Ecrã',phone:'Telefone / ecrã inteiro',pitch_l:'Inclinação da câmara',zoom_l:'Zoom',rw_l:'Largura da rota',asz_l:'Tamanho da seta',bh_l:'Altura dos edifícios',exag_l:'Relevo das montanhas (exagero)',theme_l:'Modo',theme_auto:'Automático (dia 7–18)',night:'Noite',day:'Dia',kmhset_l:'Velocidade simulada (km/h)',restart:'Reiniciar rota',lang_l:'Idioma',lang_auto:'Automático (dispositivo)',
+terr_on:'Relevo 3D: ativado',terr_off:'Relevo 3D: desativado',arrows_on:'Setas de manobra: ativadas',arrows_off:'Setas de manobra: desativadas',autocam_on:'Zoom automático nas curvas: ativado',autocam_off:'Zoom automático nas curvas: desativado',win_on:'Janelas: ativadas',win_off:'Janelas: desativadas',camsbtn_on:'Radares: ativados',camsbtn_off:'Radares: desativados',round_on:'Edifícios arredondados: ativados',round_off:'Edifícios arredondados: desativados',
+bld_loading:'Edifícios: a carregar…',bld_ovt:'Edifícios: Overture Maps (fonte mais completa)',bld_osm:'Edifícios: OpenStreetMap (Overture indisponível)',cams_loading:'Radares: a carregar…',cams_n:'Radares carregados: {n} (OpenStreetMap)',cams_err:'Radares: serviço indisponível, nova tentativa em breve',cam_alert:'Radar',gps_on:'GPS ativo · precisão {a} m',gps_denied:'Acesso à localização negado (Definições › Privacidade › Serviços de localização › Sites do Safari)',gps_unavail:'Localização indisponível',gps_req:'A pedir localização…',
+m_route_fail:'Serviço de rotas indisponível: a usar uma linha reta de teste.',test_route:'Rota de teste',destination:'Destino',m_found:'Localização encontrada. Mova o mapa com os dedos e toque no destino.',m_reroute:'A recalcular rota…',m_denied:'Localização não permitida: a usar a rota simulada em Rieti.',m_nogps:'GPS indisponível: a usar a rota simulada.',m_maperr:'Não é possível carregar os mapas (é necessária ligação à internet).',m_pickfirst:'Primeiro escolha um destino tocando no mapa.',m_simstop_gps:'Simulação parada: de volta à localização GPS.',m_simstop:'Simulação parada. Prima Iniciar ou Simular para recomeçar.',m_simpick:'Toque no mapa para escolher o destino: a simulação parte da posição atual.',
+choose_dest:'Escolha o destino',move_tap:'Mova o mapa e toque num ponto',arrived:'Chegou ao destino',
+T:{turn:'vire {m}',depart:'parta','new name':'continue {m}',continue:'continue {m}',merge:'entre {m}',fork:'na bifurcação, mantenha-se {m}','end of road':'no fim da estrada, vire {m}','on ramp':'siga pela rampa {m}','off ramp':'saia {m}',roundabout:'na rotunda',rotary:'na rotunda',arrive:'chegada',_:'continue {m}',uturn:'faça inversão de marcha'},
+M:{left:'à esquerda',right:'à direita','slight left':'ligeiramente à esquerda','slight right':'ligeiramente à direita','sharp left':'acentuadamente à esquerda','sharp right':'acentuadamente à direita',straight:'em frente'}}
+};
+const LANG_NAMES={it:'Italiano',en:'English',fr:'Français',de:'Deutsch',es:'Español',pt:'Português'};
+let langPref='auto'; try{langPref=localStorage.getItem('nav3d-lang')||'auto'}catch(e){}
+function detectLang(){for(const l of (navigator.languages||[navigator.language||'en'])){const c=String(l).slice(0,2).toLowerCase();if(I18N[c])return c}return 'en'}
+let lang=langPref!=='auto'&&I18N[langPref]?langPref:detectLang();
+const locale=()=>langPref==='auto'?(navigator.language||lang):lang;
+function t(k,p){let s=(I18N[lang]&&I18N[lang][k])??I18N.en[k]??k;if(p)for(const x in p)s=s.replaceAll('{'+x+'}',p[x]);return s}
+const cap=s=>s?s[0].toLocaleUpperCase(locale())+s.slice(1):s;
+function maneuverText(type,mod){
+  const L=I18N[lang], T=L.T, M=L.M;
+  if(mod==='uturn') return cap(T.uturn);
+  const tpl=T[type]??T._; return cap(tpl.replace('{m}',M[mod]||'').replace(/\s+/g,' ').replace(/\s([,.])/g,'$1').trim());
+}
+let nf1=new Intl.NumberFormat(locale(),{minimumFractionDigits:1,maximumFractionDigits:1});
+function setT(el,k,p){if(typeof el==='string')el=$(el);el.dataset.k=k;el.dataset.p=p?JSON.stringify(p):'';el.textContent=t(k,p)}
+const TOGGLES={}; // id -> stato acceso/spento, per riscrivere il testo al cambio lingua
+function setToggle(id,on){TOGGLES[id]=on;const b=$(id);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=t(id+(on?'_on':'_off'))}
+function applyLang(){
+  document.documentElement.lang=lang;
+  nf1=new Intl.NumberFormat(locale(),{minimumFractionDigits:1,maximumFractionDigits:1});
+  for(const el of document.querySelectorAll('[data-i18n]')) el.textContent=t(el.dataset.i18n);
+  for(const el of document.querySelectorAll('[data-i18n-title]')) el.title=t(el.dataset.i18nTitle);
+  for(const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label',t(el.dataset.i18nAria));
+  for(const el of document.querySelectorAll('[data-k]')) el.textContent=t(el.dataset.k,el.dataset.p?JSON.parse(el.dataset.p):null);
+  for(const id in TOGGLES) setToggle(id,TOGGLES[id]);
+  $('play').textContent=t(playing?'pause':'play');
+  lastTurnKey='';
+  if(typeof setBh==='function') $('hsv').textContent='×'+nf1.format(bh);
+  setMapLang();
+}
+function setMapLang(){ // nomi sulla mappa nella lingua scelta, dove OpenStreetMap li ha
+  if(!map||!map.isStyleLoaded()) return;
+  for(const l of map.getStyle().layers){
+    if(l.type!=='symbol') continue;
+    const tf=map.getLayoutProperty(l.id,'text-field'); if(!tf) continue;
+    const js=JSON.stringify(tf); if(!/"name/.test(js)&&!/\{name/.test(js)) continue;
+    try{map.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:'+lang],['get','name:latin'],['get','name']])}catch(e){}
+  }
+}
+
 const THEMES={
   night:{land:'#0c1222',park:'#0c1a1c',water:'#0a2440',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff',
     rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],
@@ -219,7 +304,7 @@ function recolorExtras(){
 function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras()}
 setInterval(()=>{if(themeMode==='auto'&&C!==THEMES[autoTheme()])setTheme('auto')},60000);
 // ---------- rilievo DEM (AWS Terrain Tiles, formato Terrarium, gratuito) ----------
-const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'Rilievo: <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
+const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
 function addTerrain(st){
   try{
     map.addSource('dem-terrain',DEM);
@@ -250,12 +335,12 @@ async function setupOverture(){
     ovtLayer=ls.find(id=>/building/.test(id)&&!/part/.test(id))||ls[0];
     if(!ovtLayer) throw new Error('nessun livello edifici');
     map.addSource('ovt',{type:'vector',url:'pmtiles://'+OVT_URL,minzoom:hd.minZoom,maxzoom:hd.maxZoom,
-      attribution:'Edifici: <a href="https://overturemaps.org">Overture Maps Foundation</a> (OSM, Microsoft, Google, Esri)'});
+      attribution:'<a href="https://overturemaps.org">Overture Maps Foundation</a> (OSM, Microsoft, Google, Esri)'});
     map.addLayer({id:'ovt-load',type:'fill',source:'ovt','source-layer':ovtLayer,minzoom:Math.max(13,hd.minZoom),paint:{'fill-opacity':0}},'rb0');
-    $('bldst').textContent='Edifici: Overture Maps (fonte più completa)';
+    setT('bldst','bld_ovt');
   }catch(e){
     console.warn('Overture non disponibile',e); ovtLayer=null;
-    $('bldst').textContent='Edifici: OpenStreetMap (Overture non raggiungibile)';
+    setT('bldst','bld_osm');
   }
 }
 const WIN_R=650, WIN_MAX=25000, FLOOR=3.2;
@@ -429,8 +514,8 @@ async function getRoute(from,to){
     for(const leg of rt.legs)for(const s of leg.steps){st.push({at:acc,type:s.maneuver.type,mod:s.maneuver.modifier||'',name:s.name||s.ref||''});acc+=s.distance}
     return {coords:rt.geometry.coordinates,steps:st,ms:rt.distance/Math.max(1,rt.duration)};
   }catch(e){
-    msg('Servizio percorsi non raggiungibile: uso una linea diretta di prova.',3000);
-    return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:'Percorso di prova'},{at:hav(from,to),type:'arrive',mod:'',name:'Destinazione'}],ms:13.9};
+    msg(t('m_route_fail'),3000);
+    return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:t('test_route')},{at:hav(from,to),type:'arrive',mod:'',name:t('destination')}],ms:13.9};
   }
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
@@ -499,16 +584,14 @@ function turnIcon(s){
   const a=ANG[s.mod]??0;
   return `<svg width="36" height="36" viewBox="0 0 24 24"><g transform="rotate(${a} 12 14)"><path d="M12 22V6M6 11l6-6 6 6" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 }
-const TXT={turn:'Svolta',depart:'Parti','new name':'Prosegui',continue:'Prosegui',merge:'Immettiti',fork:'Al bivio','end of road':'A fine strada','on ramp':'Rampa','off ramp':'Uscita',roundabout:'Rotonda',rotary:'Rotonda',arrive:'Arrivo'};
-const MOD={left:'a sinistra',right:'a destra','slight left':'leggermente a sinistra','slight right':'leggermente a destra','sharp left':'tutto a sinistra','sharp right':'tutto a destra',straight:'dritto',uturn:'inversione'};
-const fmtD=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':(m>=100?Math.round(m/10)*10:Math.max(0,Math.round(m)))+' m';
+const fmtD=m=>m>=1000?nf1.format(m/1000)+' km':(m>=100?Math.round(m/10)*10:Math.max(0,Math.round(m)))+' m';
 let lastTurnKey='';
 function hud(){
   $('hint').hidden=!!route; // il suggerimento compare solo quando non stai navigando
   $('simbtn').style.display=route&&!(mode==='sim'&&playing&&!arrived)?'':'none';
   if(!route){
-    if(lastTurnKey!=='none'){lastTurnKey='none';$('tic').innerHTML=turnIcon(null);$('tname').textContent='Muovi la mappa e tocca un punto';}
-    $('tdist').textContent='Scegli la destinazione';
+    if(lastTurnKey!=='none'){lastTurnKey='none';$('tic').innerHTML=turnIcon(null);$('tname').textContent=t('move_tap');}
+    $('tdist').textContent=t('choose_dest');
     for(const id of ['eta','rem','km']) $(id).textContent='--';
     $('kmh').textContent=mode==='gps'&&gps?Math.round(gps.speed*3.6):0; return;
   }
@@ -516,13 +599,13 @@ function hud(){
   if(!nx) return;
   const key=nx.type+nx.mod+nx.at;
   if(key!==lastTurnKey){lastTurnKey=key;$('tic').innerHTML=turnIcon(nx);
-    const t=(TXT[nx.type]||'Prosegui')+(nx.type!=='arrive'&&MOD[nx.mod]?' '+MOD[nx.mod]:'');
-    $('tname').textContent=nx.name?`${t} · ${nx.name}`:t;}
-  $('tdist').textContent=arrived?'Sei arrivato':fmtD(nx.at-d);
+    const tx=maneuverText(nx.type,nx.type==='arrive'?'':nx.mod);
+    $('tname').textContent=nx.name?`${tx} · ${nx.name}`:tx;}
+  $('tdist').textContent=arrived?t('arrived'):fmtD(nx.at-d);
   const remM=Math.max(0,total-d), sec=remM/avgMs, eta=new Date(Date.now()+sec*1000);
   $('rem').textContent=Math.ceil(sec/60);
-  $('km').textContent=(remM/1000).toFixed(1).replace('.',',');
-  $('eta').textContent=eta.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  $('km').textContent=nf1.format(remM/1000);
+  $('eta').textContent=eta.toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
   $('kmh').textContent=arrived?0:mode==='gps'?(gps?Math.round(gps.speed*3.6):0):(playing?Math.round(kmhSet):0);
 }
 
@@ -548,34 +631,34 @@ function onFix(pos){
   if(c.heading!=null&&!isNaN(c.heading)&&gps.speed>1.5) gpsHead=c.heading;
   else if(headRef&&hav(headRef,p)>6) gpsHead=brg(headRef,p);
   if(!headRef||hav(headRef,p)>6) headRef=p;
-  $('gpsst').textContent=`GPS attivo · precisione ${Math.round(gps.acc)} m`;
+  setT('gpsst','gps_on',{a:Math.round(gps.acc)});
   if(first&&!modeChosen){ // primo fix: passa alla posizione reale
     setMode('gps'); clearRoute(); explore=false;
-    msg('Posizione rilevata. Muovi la mappa con le dita e tocca il punto di arrivo.',4500);
+    msg(t('m_found'),4500);
   }
   if(mode==='gps'&&route&&!arrived){
     const m=matchRoute(p); firstMatch=false;
     if(m.off<Math.max(35,gps.acc)){onRoute=true;offCount=0;dTarget=Math.max(dTarget,m.at);if(total-m.at<20)arrived=true}
     else if(++offCount>=3&&Date.now()-lastReroute>10000){ // fuori percorso: ricalcolo
-      onRoute=false;lastReroute=Date.now();msg('Ricalcolo percorso…',1500);
+      onRoute=false;lastReroute=Date.now();msg(t('m_reroute'),1500);
       getRoute(p,dest).then(r=>{setRoute(r);dTarget=0});
     }
   }
 }
 function onGpsErr(e){
-  $('gpsst').textContent=e.code===1?'Accesso alla posizione negato (Impostazioni › Privacy › Localizzazione › Siti web Safari)':'Posizione non disponibile';
-  if(!modeChosen&&!gps) msg(e.code===1?'Posizione non consentita: uso il percorso simulato su Rieti.':'GPS non disponibile: uso il percorso simulato.',3500);
+  setT('gpsst',e.code===1?'gps_denied':'gps_unavail');
+  if(!modeChosen&&!gps) msg(t(e.code===1?'m_denied':'m_nogps'),3500);
 }
 function startGps(){
   if(!('geolocation' in navigator)){onGpsErr({code:2});return}
-  $('gpsst').textContent='Richiesta posizione…';
+  setT('gpsst','gps_req');
   navigator.geolocation.watchPosition(onFix,onGpsErr,{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
 }
 function setMode(m){
   mode=m; $('mode').value=m;
   for(const id of ['play','mult','stop']) $(id).style.display=m==='sim'?'':'none';
   if(m==='gps'&&route){firstMatch=true;dTarget=d}
-  if(m==='sim'&&route&&!playing){playing=true;$('play').textContent='Pausa'}
+  if(m==='sim'&&route&&!playing){playing=true;$('play').textContent=t('pause')}
 }
 function clearRoute(){
   route=null;steps=[];mans=[];cum=[];total=0;d=0;dTarget=0;arrived=false;lastTurnKey='';
@@ -612,11 +695,11 @@ async function loadCams(p){
       const r=await fetch(ep+'?data='+encodeURIComponent(q)); if(!r.ok) throw new Error(r.status);
       const j=await r.json();
       for(const e of j.elements||[]) if(e.lat) cams.set(e.id,{id:e.id,p:[e.lon,e.lat],v:parseInt(e.tags&&e.tags.maxspeed)||0,dir:e.tags&&e.tags.direction});
-      $('camst').textContent=`Autovelox caricati: ${cams.size} (OpenStreetMap)`;
+      setT('camst','cams_n',{n:cams.size});
       ok=true; break;
     }catch(err){console.warn('Overpass',ep,err)}
   }
-  if(!ok){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)camCells.delete((cx+i)+':'+(cy+j));$('camst').textContent='Autovelox: servizio non raggiungibile, riprovo tra poco';setTimeout(()=>{camLoading=false},15000);return}
+  if(!ok){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)camCells.delete((cx+i)+':'+(cy+j));setT('camst','cams_err');setTimeout(()=>{camLoading=false},15000);return}
   camLoading=false;
 }
 function camEl(c){
@@ -724,26 +807,26 @@ map.on('load',async()=>{
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
 });
 map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
-map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg('Impossibile caricare le mappe (serve connessione a internet).')});
+map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
 map.on('click',e=>{ // scelta destinazione con conferma
   pending=[e.lngLat.lng,e.lngLat.lat];
   map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
-  $('pkd').textContent='A '+fmtD(hav(veh,pending))+' in linea d’aria';
+  $('pkd').textContent=t('pick_dist',{d:fmtD(hav(veh,pending))});
   $('pick').hidden=false;
 });
 $('pkgo').onclick=async()=>{
   if(!pending) return; dest=pending; pending=null; $('pick').hidden=true;
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
-  msg('Calcolo percorso…',1500);
+  msg(t('calc_route'),1500);
   const from=mode==='gps'&&gps?gps.p:veh;
   setRoute(await getRoute(from,dest)); dTarget=0; firstMatch=true; onRoute=true;
-  if(mode==='sim'){playing=true;$('play').textContent='Pausa'}
+  if(mode==='sim'){playing=true;$('play').textContent=t('pause')}
   explore=true; recenter();
 };
 $('pksim').onclick=async()=>{
   if(!pending) return; dest=pending; pending=null; $('pick').hidden=true;
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
-  msg('Calcolo percorso…',1500);
+  msg(t('calc_route'),1500);
   setRoute(await getRoute(mode==='gps'&&gps?gps.p:veh,dest)); startSim();
 };
 $('pkno').onclick=()=>{pending=null;$('pick').hidden=true;map.getSource('pick').setData({type:'FeatureCollection',features:[]})};
@@ -752,20 +835,20 @@ window.addEventListener('resize',()=>{map.resize();pad()});
 
 // ---------- controlli ----------
 function msg(t,ms){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(msg.t);if(ms)msg.t=setTimeout(()=>m.hidden=true,ms)}
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pausa':'Avvia';$('play').setAttribute('aria-label',playing?'Pausa':'Avvia')};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=t(playing?'pause':'play')};
 const MULTS=[1,2,3,4,6,10];
 $('mult').onclick=()=>{mult=MULTS[(MULTS.indexOf(mult)+1)%MULTS.length];$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1)};
 function startSim(){ // simulazione dalla partenza all'arrivo del percorso attuale
-  if(!route){msg('Prima scegli una destinazione toccando la mappa.',2500);return}
+  if(!route){msg(t('m_pickfirst'),2500);return}
   modeChosen=true; setMode('sim'); d=0; dTarget=0; arrived=false; playing=true; lastTurnKey='';
-  $('play').textContent='Pausa'; $('play').setAttribute('aria-label','Pausa');
+  $('play').textContent=t('pause');
   camBear=brg(route[0],ptAt(25)); explore=true; recenter();
 }
 function stopSim(){
   playing=false; d=0; dTarget=0; arrived=false; lastTurnKey='';
-  $('play').textContent='Avvia'; $('play').setAttribute('aria-label','Avvia');
-  if(gps){setMode('gps');msg('Simulazione arrestata: torno alla posizione GPS.',2000)}
-  else msg('Simulazione arrestata. Premi Avvia o Simula per ripartire.',2500);
+  $('play').textContent=t('play');
+  if(gps){setMode('gps');msg(t('m_simstop_gps'),2000)}
+  else msg(t('m_simstop'),2500);
 }
 $('simbtn').onclick=startSim;
 $('stop').onclick=stopSim;
@@ -775,22 +858,27 @@ $('asz').oninput=e=>{aSize=+e.target.value;applyRouteWidth()};
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
-function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+bh.toFixed(1).replace('.',',');for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man'))styleExt(l.id)}
+function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man'))styleExt(l.id)}
 $('bh').oninput=e=>setBh(e.target.value);
 $('hsl').oninput=e=>setBh(e.target.value);
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
-$('terr').onclick=()=>{terrOn=!terrOn;const b=$('terr');b.classList.toggle('on',terrOn);b.setAttribute('aria-pressed',terrOn);b.textContent='Rilievo 3D: '+(terrOn?'attivo':'spento');applyTerrain()};
-function tog(id,on,txt){const b=$(id);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=txt+(on?'attiv'+(id==='arrows'?'e':'o'):'disattivat'+(id==='arrows'?'e':'o'))}
-$('arrows').onclick=()=>{arrowsOn=!arrowsOn;tog('arrows',arrowsOn,'Frecce di manovra: ');applyArrows()};
-$('autocam').onclick=()=>{autoCam=!autoCam;tog('autocam',autoCam,'Zoom automatico alle svolte: ')};
+$('terr').onclick=()=>{terrOn=!terrOn;setToggle('terr',terrOn);applyTerrain()};
+$('arrows').onclick=()=>{arrowsOn=!arrowsOn;setToggle('arrows',arrowsOn);applyArrows()};
+$('autocam').onclick=()=>{autoCam=!autoCam;setToggle('autocam',autoCam)};
 $('theme').onchange=e=>setTheme(e.target.value);
-$('win').onclick=()=>{winOn=!winOn;const b=$('win');b.classList.toggle('on',winOn);b.setAttribute('aria-pressed',winOn);b.textContent='Finestre: '+(winOn?'attive':'disattivate');applyRound()};
-$('camsbtn').onclick=()=>{camsOn=!camsOn;const b=$('camsbtn');b.classList.toggle('on',camsOn);b.setAttribute('aria-pressed',camsOn);b.textContent='Autovelox: '+(camsOn?'attivi':'disattivati');updateCams()};
-$('round').onclick=()=>{roundOn=!roundOn;const b=$('round');b.classList.toggle('on',roundOn);b.setAttribute('aria-pressed',roundOn);b.textContent='Edifici arrotondati: '+(roundOn?'attivi':'spenti');applyRound()};
+$('win').onclick=()=>{winOn=!winOn;setToggle('win',winOn);applyRound()};
+$('camsbtn').onclick=()=>{camsOn=!camsOn;setToggle('camsbtn',camsOn);updateCams()};
+$('round').onclick=()=>{roundOn=!roundOn;setToggle('round',roundOn);applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
-$('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent='Pausa'};
-$('mode').onchange=e=>{modeChosen=true;setMode(e.target.value);if(e.target.value==='gps'&&!gps)startGps();if(e.target.value==='sim'&&!route)msg('Tocca la mappa per scegliere dove arrivare: la simulazione parte dalla posizione attuale.',3500)};
+$('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent=t('pause')};
+$('mode').onchange=e=>{modeChosen=true;setMode(e.target.value);if(e.target.value==='gps'&&!gps)startGps();if(e.target.value==='sim'&&!route)msg(t('m_simpick'),3500)};
 $('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
+// ---------- avvio lingua ----------
+{const sel=$('lang');sel.innerHTML='<option value="auto"></option>'+Object.keys(LANG_NAMES).map(k=>`<option value="${k}">${LANG_NAMES[k]}</option>`).join('');sel.value=langPref;
+ sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():langPref;applyLang();sel.options[0].textContent=t('lang_auto')};}
+for(const id of ['terr','arrows','autocam','win','camsbtn','round']) TOGGLES[id]=true;
+applyLang(); $('lang').options[0].textContent=t('lang_auto');
+map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
 }
 </script>
 </body>
