@@ -43,6 +43,10 @@ button.on{background:#0a6fd6;border-color:#1fb8ff}
 #panel.open{display:flex}
 #panel label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
 input[type=range]{width:100%;accent-color:var(--route)}
+#hs{position:absolute;right:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px;width:56px}
+#hs span{font-size:13px;font-weight:800;white-space:nowrap}
+#hsl{writing-mode:vertical-lr;direction:rtl;width:44px;height:150px;margin:0}
+@media(max-height:520px){#hsl{height:100px}}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
@@ -80,11 +84,12 @@ input[type=range]{width:100%;accent-color:var(--route)}
     <button id="mult">×1</button>
     <button id="cfg" aria-expanded="false">Grafica</button>
   </div>
+  <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Esagerazione altezza edifici"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <div id="panel" class="card">
     <label>Schermo<select id="frame"><option value="">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label>Inclinazione camera <input id="pitch" type="range" min="40" max="80" value="66"></label>
     <label>Zoom <input id="zoom" type="range" min="15.5" max="19" step=".1" value="17.4"></label>
-    <label>Altezza edifici <input id="bh" type="range" min="0" max="2" step=".1" value="1"></label>
+    <label>Altezza edifici <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
     <label>Rilievo montagne (esagerazione) <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
     <button id="terr" class="on" aria-pressed="true">Rilievo 3D: attivo</button>
     <button id="round" class="on" aria-pressed="true">Edifici arrotondati: attivi</button>
@@ -155,7 +160,8 @@ function applyTerrain(){
   try{map.setLayoutProperty('hillshade','visibility',terrOn?'visible':'none')}catch(e){}
 }
 // ---------- edifici arrotondati + altezze simulate ----------
-const RB=['rb0','rb1','rb2'], RB_COL=[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c']];
+const RB=['rb0','rb1','rb2','rbt'], RB_COL=[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']];
+const NEAR_M=22, GLASS=.4; // edifici entro ~22 m dal percorso: opacità 40% (trasparenza 60%)
 let roundOn=true, lastBuild=null, buildT=0;
 function addRounded(st){
   const below=(st.layers.find(l=>l.type==='symbol')||{}).id;
@@ -206,7 +212,13 @@ function buildRounded(){
   if(!roundOn||!map.getSource('rb0')) return;
   const c=route?ptAt(d):map.getCenter().toArray(); lastBuild=c;
   let fs; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}
-  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[]];
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[]];
+  const segs=[]; // tratti di percorso rimanente vicini, in metri locali rispetto a c
+  if(route){const i0=Math.max(0,idxAt(d)-1);for(let i=i0;i<route.length-1;i++){
+    const a=[(route[i][0]-c[0])*kx,(route[i][1]-c[1])*ky],b=[(route[i+1][0]-c[0])*kx,(route[i+1][1]-c[1])*ky];
+    if(Math.min(Math.hypot(...a),Math.hypot(...b))>1600) {if(cum[i]-d>1600)break;continue}
+    segs.push([a,b]);}}
+  const segDist=(px,py)=>{let m=1e9;for(const[a,b]of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((px-a[0])*dx+(py-a[1])*dy)/L2;t=t<0?0:t>1?1:t;const e=Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);if(e<m)m=e}return m};
   for(const f of fs){
     if(f.properties.hide_3d) continue;
     const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
@@ -217,6 +229,13 @@ function buildRounded(){
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       const holes=poly.slice(1).map(h=>roundRing(h,1.2,o,kx,ky)).filter(Boolean);
       const base=f.properties.render_min_height||0, h=simHeight(f.properties.render_height||0,area,o[0],o[1]);
+      let cx=0,cy=0,rad2=0;for(let i=0;i<outer.length-1;i++){cx+=outer[i][0];cy+=outer[i][1]}cx/=outer.length-1;cy/=outer.length-1;
+      for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
+      const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
+      if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
+        L[3].push({type:'Feature',properties:{h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
+        continue;
+      }
       const tall=h-base>4;
       L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
@@ -232,7 +251,7 @@ function styleExt(id){
     const i=RB.indexOf(id), s=(p,v)=>{try{map.setPaintProperty(id,p,v)}catch(e){}};
     s('fill-extrusion-color',['interpolate',['linear'],['get','t'],0,RB_COL[i][0],45,RB_COL[i][1]]);
     s('fill-extrusion-height',['*',bh,['get','h']]);s('fill-extrusion-base',['*',bh,['get','b']]);
-    s('fill-extrusion-opacity',1);s('fill-extrusion-vertical-gradient',true);
+    s('fill-extrusion-opacity',id==='rbt'?GLASS:1);s('fill-extrusion-vertical-gradient',true);
     return;
   }
   const h=['*',bh,['coalesce',['get','render_height'],['get','height'],8]], b=['*',bh,['coalesce',['get','render_min_height'],['get','min_height'],0]];
@@ -267,6 +286,7 @@ function setRoute(r){
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
   total=cum[cum.length-1]; d=0; arrived=false; camBear=brg(route[0],ptAt(25));
   map.getSource('route').setData(line(route));
+  scheduleBuild(0);
   map.getSource('dest').setData({type:'Feature',geometry:{type:'Point',coordinates:route[route.length-1]}});
 }
 const line=c=>({type:'Feature',geometry:{type:'LineString',coordinates:c.length>1?c:[c[0],c[0]]}});
@@ -320,9 +340,9 @@ map.on('load',async()=>{
   nightify(); pad();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
-  map.addLayer({id:'route-glow',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,10,19,70],'line-blur':['interpolate',['linear'],['zoom'],14,6,19,30],'line-opacity':.35}});
-  map.addLayer({id:'route-core',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,4,19,28]}});
-  map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c9f4ff','line-width':['interpolate',['exponential',1.6],['zoom'],14,1,19,6],'line-opacity':.8}});
+  map.addLayer({id:'route-glow',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,10,19,70],'line-blur':['interpolate',['linear'],['zoom'],14,6,19,30],'line-opacity':.35}},map.getLayer('rb0')?'rb0':undefined);
+  map.addLayer({id:'route-core',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,4,19,28]}},map.getLayer('rb0')?'rb0':undefined);
+  map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c9f4ff','line-width':['interpolate',['exponential',1.6],['zoom'],14,1,19,6],'line-opacity':.8}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   setRoute(await getRoute(START,DEMO_END));
   requestAnimationFrame(frame);
@@ -339,11 +359,13 @@ window.addEventListener('resize',()=>{map.resize();pad()});
 function msg(t,ms){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(msg.t);if(ms)msg.t=setTimeout(()=>m.hidden=true,ms)}
 $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pausa':'Avvia';$('play').setAttribute('aria-label',playing?'Pausa':'Avvia')};
 $('mult').onclick=()=>{mult=mult===1?2:mult===2?4:1;$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1)};
-$('cfg').onclick=()=>{const o=$('panel').classList.toggle('open');$('cfg').setAttribute('aria-expanded',o);$('cfg').classList.toggle('on',o)};
+$('cfg').onclick=()=>{const o=$('panel').classList.toggle('open');$('cfg').setAttribute('aria-expanded',o);$('hs').style.display=o?'none':'';$('cfg').classList.toggle('on',o)};
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
-$('bh').oninput=e=>{bh=+e.target.value;for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')styleExt(l.id)};
+function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+bh.toFixed(1).replace('.',',');for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')styleExt(l.id)}
+$('bh').oninput=e=>setBh(e.target.value);
+$('hsl').oninput=e=>setBh(e.target.value);
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
 $('terr').onclick=()=>{terrOn=!terrOn;const b=$('terr');b.classList.toggle('on',terrOn);b.setAttribute('aria-pressed',terrOn);b.textContent='Rilievo 3D: '+(terrOn?'attivo':'spento');applyTerrain()};
 $('round').onclick=()=>{roundOn=!roundOn;const b=$('round');b.classList.toggle('on',roundOn);b.setAttribute('aria-pressed',roundOn);b.textContent='Edifici arrotondati: '+(roundOn?'attivi':'spenti');applyRound()};
