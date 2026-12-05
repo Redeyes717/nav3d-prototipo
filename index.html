@@ -144,6 +144,7 @@ body.day #stage{background:#eceee8}
     <button id="poibtn" class="on" aria-pressed="true"></button>
     <div id="poist" style="font-size:12px;color:var(--mute)" data-k="poi_loading">Servizi: caricamento…</div>
     <button id="treesbtn" class="on" aria-pressed="true"></button>
+    <button id="lmbtn" class="on" aria-pressed="true"></button>
     <button id="round" class="on" aria-pressed="true"></button>
     <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart" data-i18n="restart">Ricomincia percorso</button>
@@ -273,7 +274,7 @@ function nightify(){
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -308,7 +309,7 @@ function recolorExtras(){
   if(map.getLayer('trees')) styleTrees();
   document.body.classList.toggle('day',C===THEMES.day);
 }
-function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras()}
+function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras();if(typeof scheduleBuild==='function')scheduleBuild(0)}
 setInterval(()=>{if(themeMode==='auto'&&C!==THEMES[autoTheme()])setTheme('auto')},60000);
 // ---------- rilievo DEM (AWS Terrain Tiles, formato Terrarium, gratuito) ----------
 const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
@@ -326,6 +327,63 @@ function applyTerrain(){
   try{map.setTerrain(terrOn?{source:'dem-terrain',exaggeration:exag}:null)}catch(e){}
   try{map.setLayoutProperty('hillshade','visibility',terrOn?'visible':'none')}catch(e){}
 }
+// ---------- landmark: parti 3D dettagliate di OpenStreetMap (via Overture) + chiese ricostruite dalla pianta ----------
+Object.assign(I18N.it,{lmbtn_on:'Monumenti 3D: attivi',lmbtn_off:'Monumenti 3D: disattivati'});
+Object.assign(I18N.en,{lmbtn_on:'3D landmarks: on',lmbtn_off:'3D landmarks: off'});
+Object.assign(I18N.fr,{lmbtn_on:'Monuments 3D : activés',lmbtn_off:'Monuments 3D : désactivés'});
+Object.assign(I18N.de,{lmbtn_on:'3D-Wahrzeichen: an',lmbtn_off:'3D-Wahrzeichen: aus'});
+Object.assign(I18N.es,{lmbtn_on:'Monumentos 3D: activados',lmbtn_off:'Monumentos 3D: desactivados'});
+Object.assign(I18N.pt,{lmbtn_on:'Monumentos 3D: ativados',lmbtn_off:'Monumentos 3D: desativados'});
+let lmOn=true, ovtPartLayer=null;
+const CHURCH=/^(church|cathedral|chapel|basilica|monastery)$/;
+const NAMED_COL={white:'#f2f2f0',grey:'#9aa0a6',gray:'#9aa0a6',lightgrey:'#c8cbd0',lightgray:'#c8cbd0',darkgrey:'#5d636b',silver:'#c0c4c8',beige:'#e8dcc0',cream:'#f1e6cc',yellow:'#e8cf7a',brown:'#8a5a3c',red:'#b5523b',orange:'#d9894a',green:'#5f8a5a',blue:'#5b7fa8',black:'#3a3a3a',pink:'#e7b7b0',tan:'#d2b48c',gold:'#d4af37',copper:'#6fa58c'};
+function parseCol(v){if(!v)return null;v=String(v).trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(v))return v;if(/^#[0-9a-f]{3}$/.test(v))return '#'+[...v.slice(1)].map(x=>x+x).join('');return NAMED_COL[v.replace(/[\s_-]/g,'')]||null}
+const themeCol=col=>C===THEMES.day?mixHex(col,'#ffffff',.12):mixHex(col,'#0b1224',.58); // di notte i colori reali restano riconoscibili ma smorzati
+const LMC={facade:'#efe6d2',facade2:'#e2d5bb',roof:'#b5523b',dome:'#8a98a8',lantern:'#efe6d2'};
+function scaleRing(r,s){const n=r.length-1;let cx=0,cy=0;for(let i=0;i<n;i++){cx+=r[i][0];cy+=r[i][1]}cx/=n;cy/=n;return r.map(q=>[cx+(q[0]-cx)*s,cy+(q[1]-cy)*s])}
+// tetto a cupola, cipolla, piramide, falde: approssimato con anelli impilati che si restringono
+const PROFILE={dome:[1,.97,.9,.78,.6,.33],round:[1,.97,.9,.78,.6,.33],onion:[1.08,1.18,1.12,.92,.6,.3,.12],pyramidal:[1,.75,.5,.25],cone:[1,.75,.5,.25],hipped:[1,.8,.55,.3],gabled:[1,.72,.45,.2],skillion:[1,.7,.4],mansard:[1,.82,.7,.4]};
+function roofStack(ring,o,kx,ky,z0,rh,shape,col,out){
+  const pr=PROFILE[shape]; if(!pr||rh<=.3) return;
+  const n=pr.length;
+  for(let i=0;i<n;i++) out.push({type:'Feature',properties:{b:z0+rh*i/n,h:z0+rh*(i+1)/n,col},geometry:{type:'Polygon',coordinates:[toLL(scaleRing(ring,pr[i]),o,kx,ky)]}});
+}
+function lmPart(ring,o,kx,ky,area,P,out){
+  const shape=(P.roof_shape||'').toLowerCase(), base=P.min_height||(P.min_floor?P.min_floor*FLOOR:0);
+  let top=P.height||(P.num_floors?P.num_floors*FLOOR+base:0)||base+6;
+  let rh=P.roof_height||0;
+  if(!rh&&PROFILE[shape]) rh=/dome|round|onion/.test(shape)?Math.min(Math.sqrt(area/Math.PI)*.95,(top-base)*.6):Math.min(Math.sqrt(area)*.35,(top-base)*.5);
+  const wall=Math.max(base,top-rh), fc=themeCol(parseCol(P.facade_color||P.colour)||LMC.facade), rc=themeCol(parseCol(P.roof_color)||(/dome|onion/.test(shape)?LMC.dome:LMC.roof));
+  if(wall>base+.2) out.push({type:'Feature',properties:{b:base,h:wall,col:fc},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
+  roofStack(ring,o,kx,ky,wall,top-wall,shape,rc,out);
+}
+// chiesa ricostruita dalla pianta: navata, tetto a capanna, campanile, cupola per cattedrali e basiliche
+function lmChurch(ring,o,kx,ky,area,h,P,out){
+  const n=ring.length-1; let best=0,ang=0;
+  for(let i=0;i<n;i++){const a=ring[i],b=ring[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ang=Math.atan2(b[1]-a[1],b[0]-a[0])}}
+  let u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]];
+  const ext=()=>{let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9;for(const q of ring){const s=q[0]*u[0]+q[1]*u[1],t=q[0]*v[0]+q[1]*v[1];s0=Math.min(s0,s);s1=Math.max(s1,s);t0=Math.min(t0,t);t1=Math.max(t1,t)}return[s0,s1,t0,t1]};
+  let [s0,s1,t0,t1]=ext(); if(t1-t0>s1-s0){[u,v]=[v,[-u[0],-u[1]]];[s0,s1,t0,t1]=ext()}
+  const L=s1-s0, W=t1-t0, tc=(t0+t1)/2, P2=(s,t)=>[s*u[0]+t*v[0],s*u[1]+t*v[1]];
+  const rect=(a0,a1,b0,b1)=>{const r=[P2(a0,b0),P2(a1,b0),P2(a1,b1),P2(a0,b1)];r.push(r[0]);return toLL(r,o,kx,ky)};
+  const disc=(s,t,r,k=14)=>{const c=P2(s,t),q=[];for(let i=0;i<k;i++){const a=i/k*Math.PI*2;q.push([c[0]+Math.cos(a)*r,c[1]+Math.sin(a)*r])}q.push(q[0]);return toLL(q,o,kx,ky)};
+  const add=(g,b,hh,col)=>out.push({type:'Feature',properties:{b,h:hh,col},geometry:{type:'Polygon',coordinates:[g]}});
+  const F=themeCol(parseCol(P.facade_color)||LMC.facade), F2=themeCol(LMC.facade2), R=themeCol(parseCol(P.roof_color)||LMC.roof), D=themeCol(LMC.dome);
+  const hw=h>8?Math.min(h*.72,26):Math.max(8,Math.min(W*.85,22)), rH=W*.36, big=/cathedral|basilica/.test(P.class||'')||area>1500;
+  add(toLL(ring,o,kx,ky),0,hw,F);
+  for(let i=0;i<4;i++){const k=1-i/4;add(rect(s0,s1,tc-W/2*k,tc+W/2*k),hw+rH*i/4,hw+rH*(i+1)/4,R)}
+  const a=Math.max(3.5,Math.min(W*.3,9)), th=hw+Math.max(10,Math.min(L*.6,45)), ts=s0+a/2+.3, tt=t1-a/2-.3;
+  add(rect(ts-a/2,ts+a/2,tt-a/2,tt+a/2),0,th,F2);
+  add(rect(ts-a/2-.25,ts+a/2+.25,tt-a/2-.25,tt+a/2+.25),th-4.2,th-3.7,F); // cornice della cella campanaria
+  [1,.7,.42,.16].forEach((k,i)=>add(rect(ts-a/2*k,ts+a/2*k,tt-a/2*k,tt+a/2*k),th+a*.3*i,th+a*.3*(i+1),R));
+  if(big){
+    const r=Math.min(W*.36,22), ds=s0+L*.68, drumTop=hw+rH+r*.55;
+    add(disc(ds,tc,r),hw,drumTop,F);
+    PROFILE.dome.forEach((k,i)=>add(disc(ds,tc,r*k),drumTop+r*.9*i/6,drumTop+r*.9*(i+1)/6,D));
+    add(disc(ds,tc,r*.17,10),drumTop+r*.9,drumTop+r*1.25,F); add(disc(ds,tc,r*.1,8),drumTop+r*1.25,drumTop+r*1.4,D);
+  }
+}
+
 // ---------- edifici arrotondati + altezze simulate ----------
 const RB=['rb0','rb1','rb2','rbt'];
 const NEAR_M=22, GLASS=.4; // edifici entro ~22 m dal percorso: opacità 40% (trasparenza 60%)
@@ -339,11 +397,12 @@ async function setupOverture(){
   try{
     const [hd,md]=await ovtInfo;
     const ls=(md&&md.vector_layers||[]).map(l=>l.id);
-    ovtLayer=ls.find(id=>/building/.test(id)&&!/part/.test(id))||ls[0];
+    ovtLayer=ls.find(id=>/building/.test(id)&&!/part/.test(id))||ls[0]; ovtPartLayer=ls.find(id=>/part/.test(id))||null;
     if(!ovtLayer) throw new Error('nessun livello edifici');
     map.addSource('ovt',{type:'vector',url:'pmtiles://'+OVT_URL,minzoom:hd.minZoom,maxzoom:hd.maxZoom,
       attribution:'<a href="https://overturemaps.org">Overture Maps Foundation</a> (OSM, Microsoft, Google, Esri)'});
     map.addLayer({id:'ovt-load',type:'fill',source:'ovt','source-layer':ovtLayer,minzoom:Math.max(13,hd.minZoom),paint:{'fill-opacity':0}},'rb0');
+    if(ovtPartLayer) map.addLayer({id:'ovt-load-parts',type:'fill',source:'ovt','source-layer':ovtPartLayer,minzoom:Math.max(14,hd.minZoom),paint:{'fill-opacity':0}},'rb0');
     setT('bldst','bld_ovt');
   }catch(e){
     console.warn('Overture non disponibile',e); ovtLayer=null;
@@ -386,6 +445,8 @@ function addRounded(st){
   RB.forEach((id,i)=>{map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.2});
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
   addPoiLayers(below);
+  map.addSource('lm',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
+  map.addLayer({id:'lm',type:'fill-extrusion',source:'lm',paint:{'fill-extrusion-color':['get','col'],'fill-extrusion-base':['*',['get','b'],1],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
   map.addSource('trees',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
   map.addLayer({id:'trees',type:'fill-extrusion',source:'trees',minzoom:14.5,paint:{'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
   styleTrees();
@@ -394,7 +455,7 @@ function addRounded(st){
   applyRound();
 }
 function applyRound(){
-  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees)/.test(l.id)){
+  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees|lm)/.test(l.id)){
     const mine=RB.includes(l.id)||l.id.startsWith('win');
     if(l.id.startsWith('win')&&!winOn){try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}continue}
     const show=mine?roundOn&&roundReady:!(roundOn&&roundReady); // finché gli arrotondati non sono pronti restano i blocchi semplici
@@ -451,7 +512,7 @@ function buildRounded(){
   if(ovtLayer&&map.getSource('ovt')){try{fs=map.querySourceFeatures('ovt',{sourceLayer:ovtLayer});src='ovt'}catch(e){fs=[]}}
   if(!fs.length){src='osm';try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}}
   bldSrc=src;
-  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[]];
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[]], LM=[];
   const segs=[]; // tratti di percorso rimanente vicini, in metri locali rispetto a c
   if(route){const i0=Math.max(0,idxAt(d)-1);for(let i=i0;i<route.length-1;i++){
     const a=[(route[i][0]-c[0])*kx,(route[i][1]-c[1])*ky],b=[(route[i+1][0]-c[0])*kx,(route[i+1][1]-c[1])*ky];
@@ -464,12 +525,14 @@ function buildRounded(){
     for(const poly of polys){
       const o=poly[0][0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
       const key=(f.id??'')+':'+o[0].toFixed(6)+','+o[1].toFixed(6); if(seen.has(key)) continue; seen.add(key);
+      if(lmOn&&src==='ovt'&&ovtPartLayer&&f.properties.has_parts) continue; // disegnato dalle sue parti 3D
       const outer=roundRing(poly[0],3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       if(poiCand.length&&poiInside(outer,o,kx,ky,area,poiCand.filter(q=>Math.abs(q.p[0]-o[0])*kx<150&&Math.abs(q.p[1]-o[1])*ky<150))) continue; // sostituito dal modello 3D
       const holes=poly.slice(1).map(h=>roundRing(h,1.2,o,kx,ky)).filter(Boolean);
       const P=f.properties, real=src==='ovt'?(P.height||(P.num_floors?P.num_floors*FLOOR+.8:0)):(P.render_height||0);
       const base=(src==='ovt'?P.min_height:P.render_min_height)||0, h=simHeight(real,area,o[0],o[1]);
+      if(lmOn&&src==='ovt'&&CHURCH.test(P.class||'')&&area>90){lmChurch(outer,o,kx,ky,area,real,P,LM);continue}
       const cr=hash(o[0]*3.1+7,o[1]*2.7+3), ci=cr<.42?0:1+Math.floor((cr-.42)/.58*(C.pal.length-1)*.9999); // ~40% tono base, il resto sparso
       let cx=0,cy=0,rad2=0;for(let i=0;i<outer.length-1;i++){cx+=outer[i][0];cy+=outer[i][1]}cx/=outer.length-1;cy/=outer.length-1;
       for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
@@ -488,6 +551,21 @@ function buildRounded(){
       }
     }
   }
+  if(lmOn&&src==='ovt'&&ovtPartLayer){ // parti 3D (cupole, torri, campanili) mappate dai volontari di OpenStreetMap
+    let pf=[]; try{pf=map.querySourceFeatures('ovt',{sourceLayer:ovtPartLayer})}catch(e){}
+    const ps=new Set();
+    for(const f of pf){
+      const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
+      for(const poly of polys){
+        const o=poly[0][0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
+        const key=(f.id??'')+':'+o[0].toFixed(6)+','+o[1].toFixed(6); if(ps.has(key)) continue; ps.add(key);
+        const ring=roundRing(poly[0],.8,o,kx,ky); if(!ring) continue;
+        let area=0; for(let i=0;i<ring.length-1;i++) area+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
+        lmPart(ring,o,kx,ky,Math.abs(area)/2,f.properties,LM);
+      }
+    }
+  }
+  map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
@@ -1101,7 +1179,7 @@ $('asz').oninput=e=>{aSize=+e.target.value;applyRouteWidth()};
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
-function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees)/.test(l.id))styleExt(l.id)}
+function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees|lm)/.test(l.id))styleExt(l.id)}
 $('bh').oninput=e=>setBh(e.target.value);
 $('hsl').oninput=e=>setBh(e.target.value);
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
@@ -1113,6 +1191,7 @@ $('win').onclick=()=>{winOn=!winOn;setToggle('win',winOn);applyRound()};
 $('camsbtn').onclick=()=>{camsOn=!camsOn;setToggle('camsbtn',camsOn);updateCams()};
 $('poibtn').onclick=()=>{poiOn=!poiOn;setToggle('poibtn',poiOn);buildPoi3d();updatePoiMarkers();scheduleBuild(0)};
 $('treesbtn').onclick=()=>{treesOn=!treesOn;setToggle('treesbtn',treesOn);buildTrees(lastBuild||veh,700)};
+$('lmbtn').onclick=()=>{lmOn=!lmOn;setToggle('lmbtn',lmOn);scheduleBuild(0)};
 $('round').onclick=()=>{roundOn=!roundOn;setToggle('round',roundOn);applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent=t('pause')};
@@ -1121,7 +1200,7 @@ $('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
 // ---------- avvio lingua ----------
 {const sel=$('lang');sel.innerHTML='<option value="auto"></option>'+Object.keys(LANG_NAMES).map(k=>`<option value="${k}">${LANG_NAMES[k]}</option>`).join('');sel.value=langPref;
  sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():langPref;applyLang();sel.options[0].textContent=t('lang_auto')};}
-for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn']) TOGGLES[id]=true;
+for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn']) TOGGLES[id]=true;
 applyLang(); $('lang').options[0].textContent=t('lang_auto');
 map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
 }
