@@ -92,6 +92,8 @@ input[type=range]{width:100%;accent-color:var(--route)}
     <label>Altezza edifici <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
     <label>Rilievo montagne (esagerazione) <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
     <button id="terr" class="on" aria-pressed="true">Rilievo 3D: attivo</button>
+    <button id="arrows" class="on" aria-pressed="true">Frecce di manovra: attive</button>
+    <button id="autocam" class="on" aria-pressed="true">Zoom automatico alle svolte: attivo</button>
     <button id="round" class="on" aria-pressed="true">Edifici arrotondati: attivi</button>
     <label>Velocità simulata (km/h) <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart">Ricomincia percorso</button>
@@ -105,7 +107,7 @@ input[type=range]{width:100%;accent-color:var(--route)}
 const $=id=>document.getElementById(id);
 const C={bg:'#070b16',land:'#0c1222',park:'#0c1a1c',water:'#0a2440',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff'};
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
-let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=17.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5;
+let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=17.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=17.4, mans=[];
 
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,attributionControl:{compact:true},interactive:true});
 
@@ -171,7 +173,7 @@ function addRounded(st){
   applyRound();
 }
 function applyRound(){
-  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'){
+  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man')){
     const mine=RB.includes(l.id);
     try{map.setLayoutProperty(l.id,'visibility',(mine===roundOn)?'visible':'none')}catch(e){}
   }
@@ -281,10 +283,38 @@ async function getRoute(from,to){
     return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:'Percorso di prova'},{at:hav(from,to),type:'arrive',mod:'',name:'Destinazione'}],ms:13.9};
   }
 }
+// ---------- frecce di manovra 3D + camera automatica alle svolte ----------
+const MAN_PITCH=28, MAN_ZOOM_OUT=.75, MAN_BEFORE=220, MAN_FULL=80, MAN_AFTER=25;
+const isMan=s=>s.type!=='depart'&&s.type!=='arrive'&&(/left|right|uturn/.test(s.mod)||s.type==='roundabout'||s.type==='rotary');
+function arrowPoly(s0,s1){ // poligono freccia in metri locali lungo il percorso, poi in lng/lat
+  const o=ptAt(s0), kx=111320*Math.cos(rad(o[1])), ky=110540;
+  const P=x=>{const q=ptAt(x);return [(q[0]-o[0])*kx,(q[1]-o[1])*ky]};
+  const nrm=x=>{const a=P(x-1.5),b=P(x+1.5),dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return [-dy/l,dx/l]};
+  const HW=2.2, HH=4.6, HL=7.5, L=[], R=[];
+  for(let x=s0;x<=s1-HL;x+=1.5){const p=P(x),n=nrm(x);L.push([p[0]+n[0]*HW,p[1]+n[1]*HW]);R.push([p[0]-n[0]*HW,p[1]-n[1]*HW])}
+  const hb=P(s1-HL), hn=nrm(s1-HL), tip=P(s1);
+  const ring=[...L,[hb[0]+hn[0]*HH,hb[1]+hn[1]*HH],tip,[hb[0]-hn[0]*HH,hb[1]-hn[1]*HH],...R.reverse()];
+  ring.push(ring[0]);
+  return ring.map(q=>[o[0]+q[0]/kx,o[1]+q[1]/ky]);
+}
+function buildArrows(){
+  mans=steps.filter(isMan).map(s=>s.at);
+  const feats=mans.map(at=>{const s0=Math.max(0,at-18),s1=Math.min(total,at+16);
+    return s1-s0>12?{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[arrowPoly(s0,s1)]}}:null}).filter(Boolean);
+  const fc={type:'FeatureCollection',features:feats};
+  for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(fc);
+}
+function applyArrows(){for(const id of ['man-3d','man-sh-fill','man-sh-soft'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
+function manFactor(){ // 0 = camera scelta dall'utente, 1 = vista ravvicinata dall'alto sulla svolta
+  let f=0; for(const at of mans){const k=at-d; if(k<-MAN_AFTER||k>MAN_BEFORE) continue;
+    f=Math.max(f,k>MAN_FULL?(MAN_BEFORE-k)/(MAN_BEFORE-MAN_FULL):1)}
+  return f*f*(3-2*f); // smoothstep
+}
 function setRoute(r){
   route=r.coords; steps=r.steps; avgMs=r.ms; cum=[0];
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
   total=cum[cum.length-1]; d=0; arrived=false; camBear=brg(route[0],ptAt(25));
+  buildArrows();
   map.getSource('route').setData(line(route));
   scheduleBuild(0);
   map.getSource('dest').setData({type:'Feature',geometry:{type:'Point',coordinates:route[route.length-1]}});
@@ -326,9 +356,12 @@ function frame(t){
     if(playing&&!arrived){d+=kmhSet/3.6*mult*dt; if(d>=total){d=total;arrived=true}}
     const p=ptAt(d), h=brg(ptAt(d-5),ptAt(d+30));
     camBear=lerpAng(camBear,h,1-Math.exp(-dt*2.5));
-    map.jumpTo({center:p,bearing:camBear,pitch,zoom});
+    const f=autoCam&&!arrived?manFactor():0, k=1-Math.exp(-dt*2.2);
+    camPitch+=(pitch+(Math.min(pitch,MAN_PITCH)-pitch)*f-camPitch)*k;
+    camZoom+=(zoom-MAN_ZOOM_OUT*f-camZoom)*k;
+    map.jumpTo({center:p,bearing:camBear,pitch:camPitch,zoom:camZoom});
     const sp=map.project(p), rel=((h-camBear+540)%360)-180;
-    arrow.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${Math.min(60,pitch*.85)}deg) rotate(${rel}deg)`;
+    arrow.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${Math.min(60,camPitch*.85)}deg) rotate(${rel}deg)`;
     if(roundOn&&lastBuild&&Math.abs(p[0]-lastBuild[0])*80000+Math.abs(p[1]-lastBuild[1])*111000>350) scheduleBuild(100);
     if(t-lastSrc>200){lastSrc=t;const i=idxAt(d);map.getSource('route').setData(line([p,...route.slice(i+1)]));hud()}
   }
@@ -343,6 +376,12 @@ map.on('load',async()=>{
   map.addLayer({id:'route-glow',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,10,19,70],'line-blur':['interpolate',['linear'],['zoom'],14,6,19,30],'line-opacity':.35}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'route-core',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':['interpolate',['exponential',1.6],['zoom'],14,4,19,28]}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c9f4ff','line-width':['interpolate',['exponential',1.6],['zoom'],14,1,19,6],'line-opacity':.8}},map.getLayer('rb0')?'rb0':undefined);
+  const empty={type:'FeatureCollection',features:[]};
+  map.addSource('man',{type:'geojson',data:empty}); map.addSource('man-sh',{type:'geojson',data:empty});
+  const bR=map.getLayer('rb0')?'rb0':undefined;
+  map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
+  map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
+  map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   setRoute(await getRoute(START,DEMO_END));
   requestAnimationFrame(frame);
@@ -363,11 +402,14 @@ $('cfg').onclick=()=>{const o=$('panel').classList.toggle('open');$('cfg').setAt
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
-function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+bh.toFixed(1).replace('.',',');for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')styleExt(l.id)}
+function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+bh.toFixed(1).replace('.',',');for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man'))styleExt(l.id)}
 $('bh').oninput=e=>setBh(e.target.value);
 $('hsl').oninput=e=>setBh(e.target.value);
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
 $('terr').onclick=()=>{terrOn=!terrOn;const b=$('terr');b.classList.toggle('on',terrOn);b.setAttribute('aria-pressed',terrOn);b.textContent='Rilievo 3D: '+(terrOn?'attivo':'spento');applyTerrain()};
+function tog(id,on,txt){const b=$(id);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=txt+(on?'attiv'+(id==='arrows'?'e':'o'):'disattivat'+(id==='arrows'?'e':'o'))}
+$('arrows').onclick=()=>{arrowsOn=!arrowsOn;tog('arrows',arrowsOn,'Frecce di manovra: ');applyArrows()};
+$('autocam').onclick=()=>{autoCam=!autoCam;tog('autocam',autoCam,'Zoom automatico alle svolte: ')};
 $('round').onclick=()=>{roundOn=!roundOn;const b=$('round');b.classList.toggle('on',roundOn);b.setAttribute('aria-pressed',roundOn);b.textContent='Edifici arrotondati: '+(roundOn?'attivi':'spenti');applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{setRoute(await getRoute(START,dest));playing=true;$('play').textContent='Pausa'};
