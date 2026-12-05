@@ -819,27 +819,9 @@ function recenter(){
 }
 
 // ---------- autovelox da OpenStreetMap (Overpass API), avviso solo visivo ----------
-const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const CELL=.25; let lastPoi=0, cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
-async function loadCams(p){
-  const cx=Math.floor(p[0]/CELL), cy=Math.floor(p[1]/CELL);
-  if(camCells.has(cx+':'+cy)||camLoading) return;
-  camLoading=true; for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++) camCells.add((cx+i)+':'+(cy+j));
-  const bb=[(cy-1)*CELL,(cx-1)*CELL,(cy+2)*CELL,(cx+2)*CELL].map(v=>v.toFixed(3)).join(',');
-  const q=`[out:json][timeout:25];(node["highway"="speed_camera"](${bb});node["enforcement"="maxspeed"](${bb}););out body;`;
-  let ok=false;
-  for(const ep of OVP){
-    try{
-      const r=await fetch(ep+'?data='+encodeURIComponent(q)); if(!r.ok) throw new Error(r.status);
-      const j=await r.json();
-      for(const e of j.elements||[]) if(e.lat) cams.set(e.id,{id:e.id,p:[e.lon,e.lat],v:parseInt(e.tags&&e.tags.maxspeed)||0,dir:e.tags&&e.tags.direction});
-      setT('camst','cams_n',{n:cams.size});
-      ok=true; break;
-    }catch(err){console.warn('Overpass',ep,err)}
-  }
-  if(!ok){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)camCells.delete((cx+i)+':'+(cy+j));setT('camst','cams_err');setTimeout(()=>{camLoading=false},15000);return}
-  camLoading=false;
-}
+function loadCams(p){loadPois(p)} // autovelox scaricati nella stessa richiesta dei servizi
 function camEl(c){
   const el=document.createElement('div'); el.className='cam';
   el.innerHTML='<span class="ring"></span><span class="ring r2"></span><span class="ci"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2" fill="#fff"/><path d="M17 10l4-2v8l-4-2z" fill="#fff"/><circle cx="10" cy="12" r="2.6" fill="#e0202e"/></svg></span>'+(c.v?'<b class="cv"></b>':'');
@@ -871,43 +853,52 @@ function updateCams(){
 }
 
 // ---------- stazioni di servizio, ricarica elettrica, aree di servizio, ristoro: dati OSM + modelli 3D ----------
-Object.assign(I18N.it,{poibtn_on:'Servizi 3D: attivi',poibtn_off:'Servizi 3D: disattivati',poi_loading:'Servizi: caricamento…',poi_n:'Servizi caricati: {f} carburante, {e} ricarica, {s} aree di servizio, {r} ristoro'});
-Object.assign(I18N.en,{poibtn_on:'3D services: on',poibtn_off:'3D services: off',poi_loading:'Services: loading…',poi_n:'Services loaded: {f} fuel, {e} charging, {s} service areas, {r} food'});
-Object.assign(I18N.fr,{poibtn_on:'Services 3D : activés',poibtn_off:'Services 3D : désactivés',poi_loading:'Services : chargement…',poi_n:'Services chargés : {f} carburant, {e} recharge, {s} aires de service, {r} restauration'});
-Object.assign(I18N.de,{poibtn_on:'3D-Services: an',poibtn_off:'3D-Services: aus',poi_loading:'Services: werden geladen…',poi_n:'Geladen: {f} Tankstellen, {e} Ladestationen, {s} Raststätten, {r} Gastronomie'});
-Object.assign(I18N.es,{poibtn_on:'Servicios 3D: activados',poibtn_off:'Servicios 3D: desactivados',poi_loading:'Servicios: cargando…',poi_n:'Servicios cargados: {f} combustible, {e} recarga, {s} áreas de servicio, {r} restauración'});
-Object.assign(I18N.pt,{poibtn_on:'Serviços 3D: ativados',poibtn_off:'Serviços 3D: desativados',poi_loading:'Serviços: a carregar…',poi_n:'Serviços carregados: {f} combustível, {e} carregamento, {s} áreas de serviço, {r} restauração'});
-let pois=new Map(), poiCells=new Set(), foodRef=null, poiOn=true, poiDirty=false, poiBuildRef=null, poiMk=new Map(), ovpQ=Promise.resolve(), poiNear=[];
+Object.assign(I18N.it,{poi_err:'Servizi: server dati non raggiungibile, riprovo tra poco',poibtn_on:'Servizi 3D: attivi',poibtn_off:'Servizi 3D: disattivati',poi_loading:'Servizi: caricamento…',poi_n:'Servizi caricati: {f} carburante, {e} ricarica, {s} aree di servizio, {r} ristoro'});
+Object.assign(I18N.en,{poi_err:'Services: data server unreachable, retrying soon',poibtn_on:'3D services: on',poibtn_off:'3D services: off',poi_loading:'Services: loading…',poi_n:'Services loaded: {f} fuel, {e} charging, {s} service areas, {r} food'});
+Object.assign(I18N.fr,{poi_err:'Services : serveur de données inaccessible, nouvel essai bientôt',poibtn_on:'Services 3D : activés',poibtn_off:'Services 3D : désactivés',poi_loading:'Services : chargement…',poi_n:'Services chargés : {f} carburant, {e} recharge, {s} aires de service, {r} restauration'});
+Object.assign(I18N.de,{poi_err:'Services: Datenserver nicht erreichbar, neuer Versuch gleich',poibtn_on:'3D-Services: an',poibtn_off:'3D-Services: aus',poi_loading:'Services: werden geladen…',poi_n:'Geladen: {f} Tankstellen, {e} Ladestationen, {s} Raststätten, {r} Gastronomie'});
+Object.assign(I18N.es,{poi_err:'Servicios: servidor de datos no disponible, reintentando pronto',poibtn_on:'Servicios 3D: activados',poibtn_off:'Servicios 3D: desactivados',poi_loading:'Servicios: cargando…',poi_n:'Servicios cargados: {f} combustible, {e} recarga, {s} áreas de servicio, {r} restauración'});
+Object.assign(I18N.pt,{poi_err:'Serviços: servidor de dados indisponível, nova tentativa em breve',poibtn_on:'Serviços 3D: ativados',poibtn_off:'Serviços 3D: desativados',poi_loading:'Serviços: a carregar…',poi_n:'Serviços carregados: {f} combustível, {e} carregamento, {s} áreas de serviço, {r} restauração'});
+let ovpStart=0, poiRetryAt=0, poiFails=0, pois=new Map(), poiCells=new Set(), foodRef=null, poiOn=true, poiDirty=false, poiBuildRef=null, poiMk=new Map(), ovpQ=Promise.resolve(), poiNear=[];
 function ovp(q){ // richieste Overpass in fila, una alla volta, con server di riserva
-  const run=async()=>{for(const ep of OVP){try{const r=await fetch(ep+'?data='+encodeURIComponent(q));if(r.ok)return await r.json()}catch(e){}}return null};
+  const run=async()=>{
+    for(let k=0;k<OVP.length;k++){const ep=OVP[(ovpStart+k)%OVP.length];
+      try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),45000);const r=await fetch(ep+'?data='+encodeURIComponent(q),{signal:ac.signal});clearTimeout(tm);
+        if(r.ok){const j=await r.json();ovpStart=(ovpStart+k)%OVP.length;return j}console.warn('Overpass',ep,r.status)}catch(e){console.warn('Overpass',ep,e)}}
+    return null};
   const pr=ovpQ.then(run); ovpQ=pr.catch(()=>{}); return pr;
 }
 function addPois(j){
-  let n=0;
+  let n=0, camNew=false;
   for(const e of (j&&j.elements)||[]){
     const lat=e.lat??(e.center&&e.center.lat), lon=e.lon??(e.center&&e.center.lon); if(lat==null) continue;
     const g=e.tags||{};
+    if(e.type==='node'&&(g.highway==='speed_camera'||g.enforcement==='maxspeed')){if(!cams.has(e.id)){cams.set(e.id,{id:e.id,p:[e.lon,e.lat],v:parseInt(g.maxspeed)||0,dir:g.direction});camNew=true}continue}
     const k=(g.highway==='services'||g.highway==='rest_area')?'services':g.amenity==='fuel'?'fuel':g.amenity==='charging_station'?'ev':(g.amenity==='restaurant'||g.amenity==='fast_food')?'food':null;
     if(!k) continue; const key=e.type[0]+e.id;
     if(!pois.has(key)){pois.set(key,{id:key,k,p:[lon,lat],ff:g.amenity==='fast_food'});n++}
   }
+  if(camNew||j) setT('camst','cams_n',{n:cams.size});
   if(n){poiDirty=true;const c={fuel:0,ev:0,services:0,food:0};for(const v of pois.values())c[v.k]++;setT('poist','poi_n',{f:c.fuel,e:c.ev,s:c.services,r:c.food})}
 }
 let poiBusy=false;
 async function loadPois(p){
-  if(poiBusy) return;
+  if(poiBusy||Date.now()<poiRetryAt) return;
   const cx=Math.floor(p[0]/CELL), cy=Math.floor(p[1]/CELL);
   if(!poiCells.has(cx+':'+cy)){
     poiBusy=true; for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++) poiCells.add((cx+i)+':'+(cy+j));
     const bb=[(cy-1)*CELL,(cx-1)*CELL,(cy+2)*CELL,(cx+2)*CELL].map(v=>v.toFixed(3)).join(',');
-    const j=await ovp(`[out:json][timeout:40];(nwr["amenity"="fuel"](${bb});nwr["amenity"="charging_station"](${bb});nwr["highway"="services"](${bb});nwr["highway"="rest_area"](${bb}););out center tags;`);
-    if(j) addPois(j); else for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++) poiCells.delete((cx+i)+':'+(cy+k));
+    const j=await ovp(`[out:json][timeout:60];(nwr["amenity"="fuel"](${bb});nwr["amenity"="charging_station"](${bb});nwr["highway"="services"](${bb});nwr["highway"="rest_area"](${bb});node["highway"="speed_camera"](${bb});node["enforcement"="maxspeed"](${bb}););out center tags;`);
+    if(j){addPois(j);poiFails=0}
+    else{for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++) poiCells.delete((cx+i)+':'+(cy+k));
+      poiFails++;poiRetryAt=Date.now()+Math.min(120000,10000*2**(poiFails-1)); // attesa crescente: niente raffiche di richieste
+      setT('poist','poi_err');setT('camst','cams_err');poiBusy=false;return}
     poiBusy=false;
   }
   if(!foodRef||hav(foodRef,p)>1500){ // ristoranti: tanti, quindi solo nel raggio di 3 km, aggiornati ogni 1,5 km
     poiBusy=true; foodRef=p;
     const j=await ovp(`[out:json][timeout:25];nwr["amenity"~"^(restaurant|fast_food)$"](around:3000,${p[1].toFixed(5)},${p[0].toFixed(5)});out center tags;`);
-    if(j) addPois(j); else foodRef=null;
+    if(j) addPois(j); else {foodRef=null;poiFails++;poiRetryAt=Date.now()+Math.min(120000,10000*2**(poiFails-1))}
     poiBusy=false;
   }
 }
@@ -1025,8 +1016,8 @@ function updatePoiMarkers(){
   }
 }
 function poiTick(){
-  if(!poiOn) return;
   loadPois(veh); if(explore) loadPois(map.getCenter().toArray());
+  if(!poiOn) return;
   const ref=explore?map.getCenter().toArray():veh;
   if(poiDirty||!poiBuildRef||hav(ref,poiBuildRef)>400) buildPoi3d();
   updatePoiMarkers();
@@ -1164,6 +1155,7 @@ function t3Layer(){
       const l=new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s));
       this.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(l);
       this.renderer.resetState(); this.renderer.render(this.scene,this.cam);
+      try{map.painter.context.setDirty()}catch(e){} // la mappa riapplica il suo stato WebGL dopo Three.js
     }};
 }
 function t3Theme(){
