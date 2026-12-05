@@ -1085,30 +1085,30 @@ function t3Geoms(){
   }
   const T=(g,x,y,z)=>{g.translate(x,y,z);return g}, BARK='#5b4030', BARK2='#7a6250';
   const trunk=(r0,r1,h,col=BARK)=>T(prep(new TH.CylinderGeometry(r1,r0,h,7,1),col,{dark:.4,var_:.1}),0,0,h/2);
-  const blob=(r,det,sx,sy,sz,x,y,z,col,seed,jit)=>{const g=new TH.IcosahedronGeometry(r,det);g.scale(sx,sz,sy);return T(prep(g,col,{jit,seed,dark:.45,var_:.22}),x,y,z)};
+  const blob=(r,det,sx,sy,sz,x,y,z,col,seed,jit)=>{const g=new TH.IcosahedronGeometry(r,det);g.scale(sx,sz,sy);return T(prep(g,col,{jit,seed,dark:.35,var_:.22}),x,y,z)};
   // pino / abete: coni sovrapposti con bordi irregolari
   const conifer=merge([trunk(.32,.18,2.4),
-    ...[[2.6,3.8,1.6],[2.1,3.4,3.3],[1.55,3,4.9],[1,2.4,6.4],[.5,1.8,7.6]].map(([r,h,z],i)=>T(prep(new TH.ConeGeometry(r,h,11,2,true),'#2e5a36',{jit:.35,seed:i+3,dark:.5,var_:.25}),0,0,z+h/2))]);
+    ...[[2.6,3.8,1.6],[2.1,3.4,3.3],[1.55,3,4.9],[1,2.4,6.4],[.5,1.8,7.6]].map(([r,h,z],i)=>T(prep(new TH.ConeGeometry(r,h,11,2,true),'#3f7a45',{jit:.35,seed:i+3,dark:.5,var_:.25}),0,0,z+h/2))]);
   // pino domestico (pino a ombrello): tronco alto e nudo, chioma larga e piatta
   const umbrella=merge([trunk(.38,.24,7.2,BARK2),T(prep(new TH.CylinderGeometry(.12,.18,2.2,5),BARK2,{dark:.3}),.9,0,7.4),T(prep(new TH.CylinderGeometry(.12,.18,2.2,5),BARK2,{dark:.3}),-.8,.4,7.3),
-    blob(1,2,4.4,4.1,1.35,0,0,8.4,'#3d6b3c',11,.5),blob(1,1,2.4,2.2,.9,1.9,.9,8.9,'#46773f',12,.4),blob(1,1,2.2,2.3,.85,-1.8,-1,8.8,'#3a663a',13,.4)]);
+    blob(1,2,4.4,4.1,1.35,0,0,8.4,'#55894a',11,.5),blob(1,1,2.4,2.2,.9,1.9,.9,8.9,'#5f9550',12,.4),blob(1,1,2.2,2.3,.85,-1.8,-1,8.8,'#4f8346',13,.4)]);
   // quercia: tronco robusto e chioma a più masse tondeggianti
   const oak=merge([trunk(.5,.32,3.2),T(prep(new TH.CylinderGeometry(.14,.24,2.6,5),BARK,{dark:.3}),.7,.3,3.6),
-    blob(2.5,2,1,1,.85,0,0,5.1,'#5b8a43',21,.6),blob(1.8,1,1,1,.9,1.6,.8,5.8,'#679a4b',22,.5),blob(1.7,1,1,1,.9,-1.5,.9,5.5,'#53823f',23,.5),
-    blob(1.6,1,1,1,.9,.4,-1.6,5.6,'#5f9045',24,.5),blob(1.5,1,1,1,.9,0,.2,6.9,'#6ea352',25,.45)]);
+    blob(2.5,2,1,1,.85,0,0,5.1,'#6c9f4f',21,.6),blob(1.8,1,1,1,.9,1.6,.8,5.8,'#7bb15a',22,.5),blob(1.7,1,1,1,.9,-1.5,.9,5.5,'#62964b',23,.5),
+    blob(1.6,1,1,1,.9,.4,-1.6,5.6,'#70a553',24,.5),blob(1.5,1,1,1,.9,0,.2,6.9,'#82b862',25,.45)]);
   // cipresso: colonna stretta e affusolata
-  const cypress=merge([trunk(.22,.15,1.2),blob(1,2,1.15,1.15,4.6,0,0,5,'#2a4d33',31,.18),blob(1,1,.75,.75,1.6,0,0,9.1,'#2f5537',32,.12)]);
+  const cypress=merge([trunk(.22,.15,1.2),blob(1,2,1.15,1.15,4.6,0,0,5,'#3a6a44',31,.18),blob(1,1,.75,.75,1.6,0,0,9.1,'#437449',32,.12)]);
   return {conifer,umbrella,oak,cypress};
 }
 function t3Layer(){
   return {id:'trees3d',type:'custom',renderingMode:'3d',
     onAdd(m,gl){
       const TH=THREE; this.cam=new TH.Camera(); this.scene=new TH.Scene();
-      T3.hemi=new TH.HemisphereLight(0xdfeaff,0x3a4a2a,.85); T3.sun=new TH.DirectionalLight(0xffffff,.75); T3.sun.position.set(-.5,.7,1);
+      T3.hemi=new TH.HemisphereLight(0xdfeaff,0x3a4a2a,.85); T3.sun=new TH.DirectionalLight(0xffffff,.75); T3.sun.position.set(-.6,.8,1.1);T3.hemi.position.set(0,0,1);
       this.scene.add(T3.hemi,T3.sun);
       T3.mat=new TH.MeshLambertMaterial({vertexColors:true});
       const G=t3Geoms();
-      for(const k in G){const im=new TH.InstancedMesh(G[k],T3.mat,2500);im.count=0;im.frustumCulled=false;im.instanceMatrix.setUsage(TH.DynamicDrawUsage);this.scene.add(im);T3.meshes[k]=im}
+      for(const k in G){const im=new TH.InstancedMesh(G[k],T3.mat,2500);im.instanceColor=new TH.InstancedBufferAttribute(new Float32Array(2500*3).fill(1),3);im.count=0;im.frustumCulled=false;im.instanceMatrix.setUsage(TH.DynamicDrawUsage);this.scene.add(im);T3.meshes[k]=im}
       const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false}),6000);
       T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
       this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
@@ -1126,7 +1126,7 @@ function t3Layer(){
 function t3Theme(){
   if(!T3.ready) return; const day=C===THEMES.day;
   T3.mat.color.set(day?0xffffff:0x56688f);
-  T3.hemi.intensity=day?.85:.55; T3.sun.intensity=day?.75:.25;
+  T3.hemi.intensity=day?1.05:.7; T3.sun.intensity=day?1.1:.35;
   T3.shadow.material.opacity=day?.22:.3;
 }
 function t3Fill(c,trees,kx,ky){
