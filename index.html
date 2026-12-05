@@ -112,6 +112,7 @@ body.day #stage{background:#eceee8}
     <button id="autocam" class="on" aria-pressed="true">Zoom automatico alle svolte: attivo</button>
     <label>Modalità<select id="theme"><option value="auto">Automatica (giorno 7–18)</option><option value="night">Notte</option><option value="day">Giorno</option></select></label>
     <button id="win" class="on" aria-pressed="true">Finestre: attive</button>
+    <div id="bldst" style="font-size:12px;color:var(--mute)">Edifici: caricamento…</div>
     <button id="round" class="on" aria-pressed="true">Edifici arrotondati: attivi</button>
     <label>Velocità simulata (km/h) <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart">Ricomincia percorso</button>
@@ -120,6 +121,7 @@ body.day #stage{background:#eceee8}
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -154,7 +156,7 @@ function nightify(){
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -208,7 +210,26 @@ function applyTerrain(){
 // ---------- edifici arrotondati + altezze simulate ----------
 const RB=['rb0','rb1','rb2','rbt'];
 const NEAR_M=22, GLASS=.4; // edifici entro ~22 m dal percorso: opacità 40% (trasparenza 60%)
-let roundOn=true, lastBuild=null, buildT=0, winOn=true;
+let roundOn=true, lastBuild=null, buildT=0, winOn=true, ovtLayer=null, bldSrc='osm';
+// ---------- edifici Overture Maps (OSM + Microsoft + Google + Esri), archivio PMTiles letto a pezzi ----------
+const OVT_URL='https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles';
+async function setupOverture(){
+  try{
+    const proto=new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles',proto.tile);
+    const pm=new pmtiles.PMTiles(OVT_URL); proto.add(pm);
+    const [hd,md]=await Promise.all([pm.getHeader(),pm.getMetadata()]);
+    const ls=(md&&md.vector_layers||[]).map(l=>l.id);
+    ovtLayer=ls.find(id=>/building/.test(id)&&!/part/.test(id))||ls[0];
+    if(!ovtLayer) throw new Error('nessun livello edifici');
+    map.addSource('ovt',{type:'vector',url:'pmtiles://'+OVT_URL,minzoom:hd.minZoom,maxzoom:hd.maxZoom,
+      attribution:'Edifici: <a href="https://overturemaps.org">Overture Maps Foundation</a> (OSM, Microsoft, Google, Esri)'});
+    map.addLayer({id:'ovt-load',type:'fill',source:'ovt','source-layer':ovtLayer,minzoom:Math.max(13,hd.minZoom),paint:{'fill-opacity':0}},'rb0');
+    $('bldst').textContent='Edifici: Overture Maps (fonte più completa)';
+  }catch(e){
+    console.warn('Overture non disponibile',e); ovtLayer=null;
+    $('bldst').textContent='Edifici: OpenStreetMap (Overture non raggiungibile)';
+  }
+}
 const WIN_R=650, WIN_MAX=45000, FLOOR=3.2;
 // finestre: piccoli volumi sporgenti 12 cm dalla facciata, un'unica griglia per piano proporzionata all'edificio
 function addWindows(ring,o,kx,ky,base,h,area,out,seed){
@@ -290,7 +311,10 @@ function inset(r,dm){ // restringe verso il baricentro di circa dm metri
 function buildRounded(){
   if(!roundOn||!map.getSource('rb0')) return;
   const c=veh||map.getCenter().toArray(); lastBuild=c;
-  let fs; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}
+  let fs=[], src='osm';
+  if(ovtLayer&&map.getSource('ovt')){try{fs=map.querySourceFeatures('ovt',{sourceLayer:ovtLayer});src='ovt'}catch(e){fs=[]}}
+  if(!fs.length){src='osm';try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}}
+  bldSrc=src;
   const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[]];
   const segs=[]; // tratti di percorso rimanente vicini, in metri locali rispetto a c
   if(route){const i0=Math.max(0,idxAt(d)-1);for(let i=i0;i<route.length-1;i++){
@@ -307,7 +331,8 @@ function buildRounded(){
       const outer=roundRing(poly[0],3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       const holes=poly.slice(1).map(h=>roundRing(h,1.2,o,kx,ky)).filter(Boolean);
-      const base=f.properties.render_min_height||0, h=simHeight(f.properties.render_height||0,area,o[0],o[1]);
+      const P=f.properties, real=src==='ovt'?(P.height||(P.num_floors?P.num_floors*FLOOR+.8:0)):(P.render_height||0);
+      const base=(src==='ovt'?P.min_height:P.render_min_height)||0, h=simHeight(real,area,o[0],o[1]);
       let cx=0,cy=0,rad2=0;for(let i=0;i<outer.length-1;i++){cx+=outer[i][0];cy+=outer[i][1]}cx/=outer.length-1;cy/=outer.length-1;
       for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
@@ -541,7 +566,7 @@ function frame(t){
 function pad(){const H=$('stage').clientHeight;map.setPadding({top:H*.42,bottom:0,left:0,right:0})}
 
 map.on('load',async()=>{
-  nightify(); pad();
+  nightify(); pad(); setupOverture();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
   map.addSource('pick',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -562,7 +587,7 @@ map.on('load',async()=>{
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
   requestAnimationFrame(frame);
 });
-map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded&&roundOn)scheduleBuild()});
+map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt')&&e.isSourceLoaded&&roundOn)scheduleBuild()});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg('Impossibile caricare le mappe (serve connessione a internet).')});
 map.on('click',e=>{ // scelta destinazione con conferma
   pending=[e.lngLat.lng,e.lngLat.lat];
