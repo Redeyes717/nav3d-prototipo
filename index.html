@@ -154,6 +154,7 @@ body.day #stage{background:#eceee8}
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -307,6 +308,7 @@ function recolorExtras(){
   for(const id of ['win','win-t']) if(map.getLayer(id)) styleWin(id);
   if(map.getLayer('poiground')) stylePoiGround();
   if(map.getLayer('trees')) styleTrees();
+  if(typeof t3Theme==='function') t3Theme();
   document.body.classList.toggle('day',C===THEMES.day);
 }
 function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras();if(typeof scheduleBuild==='function')scheduleBuild(0)}
@@ -450,6 +452,7 @@ function addRounded(st){
   map.addSource('trees',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
   map.addLayer({id:'trees',type:'fill-extrusion',source:'trees',minzoom:14.5,paint:{'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
   styleTrees();
+  if(window.THREE){try{map.addLayer(t3Layer(),below)}catch(e){console.warn('Three.js non disponibile',e)}}
   for(const id of ['win','win-t']){map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
     map.addLayer({id,type:'fill-extrusion',source:id,minzoom:15,paint:{}},below);styleWin(id)}
   applyRound();
@@ -569,7 +572,7 @@ function buildRounded(){
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
-  buildTrees(c,explore?Math.min(BR,1100):700); // poi aggiunge le finestre in un secondo passaggio
+  buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 function styleExt(id){
@@ -994,7 +997,7 @@ Object.assign(I18N.de,{treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
 Object.assign(I18N.es,{treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
 Object.assign(I18N.pt,{treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true;
-const TREE_MAX=1400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
+const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
   const c=p.class, sc=p.subclass||'';
   if(c==='wood'||/forest|wood/.test(sc)) return 13;
@@ -1004,7 +1007,7 @@ function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado 
 }
 function buildTrees(c,R){
   const src=map.getSource('trees'); if(!src) return;
-  if(!treesOn){src.setData({type:'FeatureCollection',features:[]});return}
+  if(!treesOn){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'landcover'}).concat(map.querySourceFeatures('openmaptiles',{sourceLayer:'landuse'}).filter(f=>/park|cemetery|grass/.test(f.properties.class||'')))}catch(e){}
   const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=60000;
   for(const f of fs){
@@ -1024,11 +1027,15 @@ function buildTrees(c,R){
         let ins=false; for(const r of rings){let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}if(k)ins=!ins}
         if(!ins) continue; seen.add(key);
         const pine=sp===13?h2<.5:h2<.25; // boschi misti, nei parchi soprattutto latifoglie
-        cand.push({x,y,dd,pine,s:.75+.55*hash(gx*2.1,gy*.3)});
+        const h3=hash(gx*1.7+5,gy*2.3+2);
+        const spc=sp===13?(h2<.45?'conifer':h2<.55?'umbrella':'oak'):(h2<.18?'umbrella':h2<.32?'cypress':h2<.4?'conifer':'oak');
+        cand.push({x,y,dd,pine,sp:spc,h1,h2,h3,rot:h3*6.283,s:.75+.55*hash(gx*2.1,gy*.3)});
       }
     }
   }
-  cand.sort((a,b)=>a.dd-b.dd); const F=[];
+  cand.sort((a,b)=>a.dd-b.dd);
+  if(T3.ready){src.setData({type:'FeatureCollection',features:[]});t3Fill(c,cand.slice(0,2400),kx,ky);return} // versione realistica
+  const F=[];
   const disc=(x,y,r,n=9)=>{const o=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2+.3;o.push([c[0]+(x+Math.cos(a)*r)/kx,c[1]+(y+Math.sin(a)*r)/ky])}o.push(o[0]);return o};
   const part=(x,y,r,b,h,s,n)=>F.push({type:'Feature',properties:{b,h,s},geometry:{type:'Polygon',coordinates:[disc(x,y,r,n)]}});
   for(const q of cand.slice(0,TREE_MAX)){
@@ -1050,6 +1057,94 @@ function buildTrees(c,R){
 function styleTrees(){
   const P=C===THEMES.day?TREE_COL.day:TREE_COL.night;
   try{map.setPaintProperty('trees','fill-extrusion-color',['match',['get','s'],'t',P.t,'o1',P.o1,'o2',P.o2,'p',P.p,P.p2])}catch(e){}
+}
+
+// ---------- alberi 3D realistici con Three.js: pino, pino domestico, quercia, cipresso (istanze, una sola chiamata per specie) ----------
+const T3={ready:false,origin:null,meshes:{},shadow:null,mat:null,hemi:null,sun:null};
+function t3Geoms(){
+  const TH=THREE, parts=[];
+  const rnd=(a,b)=>{const s=Math.sin(a*91.7+b*47.3)*43758.5453;return s-Math.floor(s)};
+  function prep(g,col,{jit=0,dark=.25,var_=.18,seed=1}={}){
+    g=g.toNonIndexed(); g.rotateX(Math.PI/2); // asse verticale = z
+    const p=g.attributes.position, n=p.count, c=new Float32Array(n*3), base=new TH.Color(col);
+    let zmin=1e9,zmax=-1e9; for(let i=0;i<n;i++){zmin=Math.min(zmin,p.getZ(i));zmax=Math.max(zmax,p.getZ(i))}
+    for(let i=0;i<n;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      if(jit){const k=rnd(Math.round(x*7)+seed,Math.round(y*7)+Math.round(z*7)*13);p.setXYZ(i,x+(k-.5)*jit,y+(rnd(k*9,seed)-.5)*jit,z+(rnd(seed,k*5)-.5)*jit*.7)}
+      const sh=(1-dark)+dark*((z-zmin)/((zmax-zmin)||1)); // più scuro in basso: ombra della chioma
+      const v=1-var_/2+var_*rnd(Math.round(x*3)+seed*7,Math.round(z*3)+Math.round(y*3)*5);
+      c[i*3]=base.r*sh*v;c[i*3+1]=base.g*sh*v;c[i*3+2]=base.b*sh*v;
+    }
+    g.setAttribute('color',new TH.BufferAttribute(c,3)); g.computeVertexNormals(); return g;
+  }
+  function merge(list){
+    let n=0; for(const g of list) n+=g.attributes.position.count;
+    const pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3); let o=0;
+    for(const g of list){pos.set(g.attributes.position.array,o*3);nor.set(g.attributes.normal.array,o*3);col.set(g.attributes.color.array,o*3);o+=g.attributes.position.count}
+    const m=new TH.BufferGeometry(); m.setAttribute('position',new TH.BufferAttribute(pos,3)); m.setAttribute('normal',new TH.BufferAttribute(nor,3)); m.setAttribute('color',new TH.BufferAttribute(col,3)); return m;
+  }
+  const T=(g,x,y,z)=>{g.translate(x,y,z);return g}, BARK='#5b4030', BARK2='#7a6250';
+  const trunk=(r0,r1,h,col=BARK)=>T(prep(new TH.CylinderGeometry(r1,r0,h,7,1),col,{dark:.4,var_:.1}),0,0,h/2);
+  const blob=(r,det,sx,sy,sz,x,y,z,col,seed,jit)=>{const g=new TH.IcosahedronGeometry(r,det);g.scale(sx,sz,sy);return T(prep(g,col,{jit,seed,dark:.45,var_:.22}),x,y,z)};
+  // pino / abete: coni sovrapposti con bordi irregolari
+  const conifer=merge([trunk(.32,.18,2.4),
+    ...[[2.6,3.8,1.6],[2.1,3.4,3.3],[1.55,3,4.9],[1,2.4,6.4],[.5,1.8,7.6]].map(([r,h,z],i)=>T(prep(new TH.ConeGeometry(r,h,11,2,true),'#2e5a36',{jit:.35,seed:i+3,dark:.5,var_:.25}),0,0,z+h/2))]);
+  // pino domestico (pino a ombrello): tronco alto e nudo, chioma larga e piatta
+  const umbrella=merge([trunk(.38,.24,7.2,BARK2),T(prep(new TH.CylinderGeometry(.12,.18,2.2,5),BARK2,{dark:.3}),.9,0,7.4),T(prep(new TH.CylinderGeometry(.12,.18,2.2,5),BARK2,{dark:.3}),-.8,.4,7.3),
+    blob(1,2,4.4,4.1,1.35,0,0,8.4,'#3d6b3c',11,.5),blob(1,1,2.4,2.2,.9,1.9,.9,8.9,'#46773f',12,.4),blob(1,1,2.2,2.3,.85,-1.8,-1,8.8,'#3a663a',13,.4)]);
+  // quercia: tronco robusto e chioma a più masse tondeggianti
+  const oak=merge([trunk(.5,.32,3.2),T(prep(new TH.CylinderGeometry(.14,.24,2.6,5),BARK,{dark:.3}),.7,.3,3.6),
+    blob(2.5,2,1,1,.85,0,0,5.1,'#5b8a43',21,.6),blob(1.8,1,1,1,.9,1.6,.8,5.8,'#679a4b',22,.5),blob(1.7,1,1,1,.9,-1.5,.9,5.5,'#53823f',23,.5),
+    blob(1.6,1,1,1,.9,.4,-1.6,5.6,'#5f9045',24,.5),blob(1.5,1,1,1,.9,0,.2,6.9,'#6ea352',25,.45)]);
+  // cipresso: colonna stretta e affusolata
+  const cypress=merge([trunk(.22,.15,1.2),blob(1,2,1.15,1.15,4.6,0,0,5,'#2a4d33',31,.18),blob(1,1,.75,.75,1.6,0,0,9.1,'#2f5537',32,.12)]);
+  return {conifer,umbrella,oak,cypress};
+}
+function t3Layer(){
+  return {id:'trees3d',type:'custom',renderingMode:'3d',
+    onAdd(m,gl){
+      const TH=THREE; this.cam=new TH.Camera(); this.scene=new TH.Scene();
+      T3.hemi=new TH.HemisphereLight(0xdfeaff,0x3a4a2a,.85); T3.sun=new TH.DirectionalLight(0xffffff,.75); T3.sun.position.set(-.5,.7,1);
+      this.scene.add(T3.hemi,T3.sun);
+      T3.mat=new TH.MeshLambertMaterial({vertexColors:true});
+      const G=t3Geoms();
+      for(const k in G){const im=new TH.InstancedMesh(G[k],T3.mat,2500);im.count=0;im.frustumCulled=false;im.instanceMatrix.setUsage(TH.DynamicDrawUsage);this.scene.add(im);T3.meshes[k]=im}
+      const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false}),6000);
+      T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
+      this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
+      T3.ready=true; t3Theme(); scheduleBuild(0);
+    },
+    render(gl,matrix){
+      if(!T3.origin||!treesOn) return;
+      const TH=THREE, mc=maplibregl.MercatorCoordinate.fromLngLat(T3.origin,0), s=mc.meterInMercatorCoordinateUnits();
+      const el=map.getTerrain()?(map.transform.elevation||0):0; // la matrice della mappa non include la quota del centro: la togliamo qui
+      const l=new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s));
+      this.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(l);
+      this.renderer.resetState(); this.renderer.render(this.scene,this.cam);
+    }};
+}
+function t3Theme(){
+  if(!T3.ready) return; const day=C===THEMES.day;
+  T3.mat.color.set(day?0xffffff:0x56688f);
+  T3.hemi.intensity=day?.85:.55; T3.sun.intensity=day?.75:.25;
+  T3.shadow.material.opacity=day?.22:.3;
+}
+function t3Fill(c,trees,kx,ky){
+  const TH=THREE, M=new TH.Matrix4(), Q=new TH.Quaternion(), S=new TH.Vector3(), P=new TH.Vector3(), Z=new TH.Vector3(0,0,1), col=new TH.Color();
+  T3.origin=c; const cnt={conifer:0,umbrella:0,oak:0,cypress:0}; let sc=0;
+  const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
+  const SH={conifer:2.6,umbrella:4.4,oak:3.4,cypress:1.3};
+  for(const q of trees){
+    const k=q.sp, im=T3.meshes[k]; if(cnt[k]>=2500) continue;
+    let z=0; if(terr){const e=map.queryTerrainElevation([c[0]+q.x/kx,c[1]+q.y/ky]);z=e==null?0:e+base}
+    Q.setFromAxisAngle(Z,q.rot); S.set(q.s,q.s,q.s*(.9+.25*q.h3)); P.set(q.x,-q.y,z); // y verso sud come le coordinate Mercator
+    M.compose(P,Q,S); im.setMatrixAt(cnt[k],M);
+    col.setRGB(.88+.24*q.h3,.9+.2*q.h1,.86+.2*q.h2); im.setColorAt(cnt[k],col); cnt[k]++;
+    if(sc<6000){const r=SH[k]*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
+  }
+  for(const k in T3.meshes){const im=T3.meshes[k];im.count=cnt[k];im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true}
+  T3.shadow.count=sc;T3.shadow.instanceMatrix.needsUpdate=true;
+  map.triggerRepaint();
 }
 
 // ---------- ciclo animazione ----------
@@ -1127,7 +1222,7 @@ map.on('load',async()=>{
   const demo=await getRoute(START,DEMO_END);
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
 });
-map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
+map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||(e.sourceId==='dem-terrain'&&T3.ready))&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
 map.on('click',e=>{ // scelta destinazione con conferma
   pending=[e.lngLat.lng,e.lngLat.lat];
@@ -1182,7 +1277,7 @@ $('kmhset').oninput=e=>kmhSet=+e.target.value;
 function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees|lm)/.test(l.id))styleExt(l.id)}
 $('bh').oninput=e=>setBh(e.target.value);
 $('hsl').oninput=e=>setBh(e.target.value);
-$('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
+$('exag').oninput=e=>{exag=+e.target.value;applyTerrain();scheduleBuild(300)};
 $('terr').onclick=()=>{terrOn=!terrOn;setToggle('terr',terrOn);applyTerrain()};
 $('arrows').onclick=()=>{arrowsOn=!arrowsOn;setToggle('arrows',arrowsOn);applyArrows()};
 $('autocam').onclick=()=>{autoCam=!autoCam;setToggle('autocam',autoCam)};
