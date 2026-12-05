@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://router.project-osrm.org" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://overpass-api.de" crossorigin>
+<link rel="preconnect" href="https://overpass.private.coffee" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -76,6 +77,7 @@ body.day #stage{background:#eceee8}
 #camalert b{font-size:16px}#camalert #cama-v{font-weight:800;color:#ff5a68}#camalert #cama-d{font-size:20px;font-weight:800}
 #camalert.close{animation:alertb .7s ease-in-out infinite}
 @keyframes alertb{50%{box-shadow:0 0 0 3px #ff3b4e,0 10px 30px rgba(0,0,0,.45)}}
+.poi{pointer-events:none}.poi span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
@@ -139,6 +141,8 @@ body.day #stage{background:#eceee8}
     <div id="bldst" style="font-size:12px;color:var(--mute)" data-k="bld_loading">Edifici: caricamento…</div>
     <button id="camsbtn" class="on" aria-pressed="true"></button>
     <div id="camst" style="font-size:12px;color:var(--mute)" data-k="cams_loading">Autovelox: caricamento…</div>
+    <button id="poibtn" class="on" aria-pressed="true"></button>
+    <div id="poist" style="font-size:12px;color:var(--mute)" data-k="poi_loading">Servizi: caricamento…</div>
     <button id="round" class="on" aria-pressed="true"></button>
     <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart" data-i18n="restart">Ricomincia percorso</button>
@@ -268,7 +272,7 @@ function nightify(){
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -299,6 +303,7 @@ function recolorExtras(){
   for(const id of RB) if(map.getLayer(id)) styleExt(id);
   for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route);
   for(const id of ['win','win-t']) if(map.getLayer(id)) styleWin(id);
+  if(map.getLayer('poiground')) stylePoiGround();
   document.body.classList.toggle('day',C===THEMES.day);
 }
 function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras()}
@@ -378,12 +383,13 @@ function addRounded(st){
   const below=(st.layers.find(l=>l.type==='symbol')||{}).id;
   RB.forEach((id,i)=>{map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.2});
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
+  addPoiLayers(below);
   for(const id of ['win','win-t']){map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
     map.addLayer({id,type:'fill-extrusion',source:id,minzoom:15,paint:{}},below);styleWin(id)}
   applyRound();
 }
 function applyRound(){
-  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man')){
+  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi)/.test(l.id)){
     const mine=RB.includes(l.id)||l.id.startsWith('win');
     if(l.id.startsWith('win')&&!winOn){try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}continue}
     const show=mine?roundOn&&roundReady:!(roundOn&&roundReady); // finché gli arrotondati non sono pronti restano i blocchi semplici
@@ -435,6 +441,7 @@ function buildRounded(){
     BR=Math.min(3500,Math.max(900,...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(q=>hav(c,[q.lng,q.lat]))));
   }
   lastBuild=c;
+  const poiCand=poiOn?[...pois.values()].filter(q=>hav(c,q.p)<BR+200):[];
   let fs=[], src='osm';
   if(ovtLayer&&map.getSource('ovt')){try{fs=map.querySourceFeatures('ovt',{sourceLayer:ovtLayer});src='ovt'}catch(e){fs=[]}}
   if(!fs.length){src='osm';try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}}
@@ -454,6 +461,7 @@ function buildRounded(){
       const key=(f.id??'')+':'+o[0].toFixed(6)+','+o[1].toFixed(6); if(seen.has(key)) continue; seen.add(key);
       const outer=roundRing(poly[0],3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
+      if(poiCand.length&&poiInside(outer,o,kx,ky,area,poiCand.filter(q=>Math.abs(q.p[0]-o[0])*kx<150&&Math.abs(q.p[1]-o[1])*ky<150))) continue; // sostituito dal modello 3D
       const holes=poly.slice(1).map(h=>roundRing(h,1.2,o,kx,ky)).filter(Boolean);
       const P=f.properties, real=src==='ovt'?(P.height||(P.num_floors?P.num_floors*FLOOR+.8:0)):(P.render_height||0);
       const base=(src==='ovt'?P.min_height:P.render_min_height)||0, h=simHeight(real,area,o[0],o[1]);
@@ -682,7 +690,7 @@ function recenter(){
 
 // ---------- autovelox da OpenStreetMap (Overpass API), avviso solo visivo ----------
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
-const CELL=.25; let cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
+const CELL=.25; let lastPoi=0, cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
 async function loadCams(p){
   const cx=Math.floor(p[0]/CELL), cy=Math.floor(p[1]/CELL);
   if(camCells.has(cx+':'+cy)||camLoading) return;
@@ -732,6 +740,168 @@ function updateCams(){
   else al.hidden=true;
 }
 
+// ---------- stazioni di servizio, ricarica elettrica, aree di servizio, ristoro: dati OSM + modelli 3D ----------
+Object.assign(I18N.it,{poibtn_on:'Servizi 3D: attivi',poibtn_off:'Servizi 3D: disattivati',poi_loading:'Servizi: caricamento…',poi_n:'Servizi caricati: {f} carburante, {e} ricarica, {s} aree di servizio, {r} ristoro'});
+Object.assign(I18N.en,{poibtn_on:'3D services: on',poibtn_off:'3D services: off',poi_loading:'Services: loading…',poi_n:'Services loaded: {f} fuel, {e} charging, {s} service areas, {r} food'});
+Object.assign(I18N.fr,{poibtn_on:'Services 3D : activés',poibtn_off:'Services 3D : désactivés',poi_loading:'Services : chargement…',poi_n:'Services chargés : {f} carburant, {e} recharge, {s} aires de service, {r} restauration'});
+Object.assign(I18N.de,{poibtn_on:'3D-Services: an',poibtn_off:'3D-Services: aus',poi_loading:'Services: werden geladen…',poi_n:'Geladen: {f} Tankstellen, {e} Ladestationen, {s} Raststätten, {r} Gastronomie'});
+Object.assign(I18N.es,{poibtn_on:'Servicios 3D: activados',poibtn_off:'Servicios 3D: desactivados',poi_loading:'Servicios: cargando…',poi_n:'Servicios cargados: {f} combustible, {e} recarga, {s} áreas de servicio, {r} restauración'});
+Object.assign(I18N.pt,{poibtn_on:'Serviços 3D: ativados',poibtn_off:'Serviços 3D: desativados',poi_loading:'Serviços: a carregar…',poi_n:'Serviços carregados: {f} combustível, {e} carregamento, {s} áreas de serviço, {r} restauração'});
+let pois=new Map(), poiCells=new Set(), foodRef=null, poiOn=true, poiDirty=false, poiBuildRef=null, poiMk=new Map(), ovpQ=Promise.resolve(), poiNear=[];
+function ovp(q){ // richieste Overpass in fila, una alla volta, con server di riserva
+  const run=async()=>{for(const ep of OVP){try{const r=await fetch(ep+'?data='+encodeURIComponent(q));if(r.ok)return await r.json()}catch(e){}}return null};
+  const pr=ovpQ.then(run); ovpQ=pr.catch(()=>{}); return pr;
+}
+function addPois(j){
+  let n=0;
+  for(const e of (j&&j.elements)||[]){
+    const lat=e.lat??(e.center&&e.center.lat), lon=e.lon??(e.center&&e.center.lon); if(lat==null) continue;
+    const g=e.tags||{};
+    const k=(g.highway==='services'||g.highway==='rest_area')?'services':g.amenity==='fuel'?'fuel':g.amenity==='charging_station'?'ev':(g.amenity==='restaurant'||g.amenity==='fast_food')?'food':null;
+    if(!k) continue; const key=e.type[0]+e.id;
+    if(!pois.has(key)){pois.set(key,{id:key,k,p:[lon,lat],ff:g.amenity==='fast_food'});n++}
+  }
+  if(n){poiDirty=true;const c={fuel:0,ev:0,services:0,food:0};for(const v of pois.values())c[v.k]++;setT('poist','poi_n',{f:c.fuel,e:c.ev,s:c.services,r:c.food})}
+}
+let poiBusy=false;
+async function loadPois(p){
+  if(poiBusy) return;
+  const cx=Math.floor(p[0]/CELL), cy=Math.floor(p[1]/CELL);
+  if(!poiCells.has(cx+':'+cy)){
+    poiBusy=true; for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++) poiCells.add((cx+i)+':'+(cy+j));
+    const bb=[(cy-1)*CELL,(cx-1)*CELL,(cy+2)*CELL,(cx+2)*CELL].map(v=>v.toFixed(3)).join(',');
+    const j=await ovp(`[out:json][timeout:40];(nwr["amenity"="fuel"](${bb});nwr["amenity"="charging_station"](${bb});nwr["highway"="services"](${bb});nwr["highway"="rest_area"](${bb}););out center tags;`);
+    if(j) addPois(j); else for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++) poiCells.delete((cx+i)+':'+(cy+k));
+    poiBusy=false;
+  }
+  if(!foodRef||hav(foodRef,p)>1500){ // ristoranti: tanti, quindi solo nel raggio di 3 km, aggiornati ogni 1,5 km
+    poiBusy=true; foodRef=p;
+    const j=await ovp(`[out:json][timeout:25];nwr["amenity"~"^(restaurant|fast_food)$"](around:3000,${p[1].toFixed(5)},${p[0].toFixed(5)});out center tags;`);
+    if(j) addPois(j); else foodRef=null;
+    poiBusy=false;
+  }
+}
+// limiti di superficie: l'edificio che contiene il servizio viene sostituito dal modello solo se è di dimensioni compatibili
+const POI_MAXAREA={fuel:1500,ev:1500,services:6000,food:800};
+function poiInside(ring,o,kx,ky,area,cand){
+  for(const q of cand){
+    if(area>POI_MAXAREA[q.k]) continue;
+    const x=(q.p[0]-o[0])*kx, y=(q.p[1]-o[1])*ky; let ins=false;
+    for(let i=0,j=ring.length-2;i<ring.length-1;j=i++){const a=ring[i],b=ring[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])ins=!ins}
+    if(ins) return true;
+  }
+  return false;
+}
+// orientamento dei modelli: lungo la strada più vicina, con il fronte rivolto verso la strada
+function roadSegs(c,kx,ky,R){
+  let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'})}catch(e){}
+  const out=[];
+  for(const f of fs){
+    const cl=f.properties.class; if(!cl||/path|track|rail|ferry|transit|aerialway/.test(cl)) continue;
+    const ls=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
+    for(const l of ls) for(let i=0;i<l.length-1;i++){
+      const a=[(l[i][0]-c[0])*kx,(l[i][1]-c[1])*ky], b=[(l[i+1][0]-c[0])*kx,(l[i+1][1]-c[1])*ky];
+      if(Math.abs(a[0])>R&&Math.abs(b[0])>R||Math.abs(a[1])>R&&Math.abs(b[1])>R) continue;
+      out.push([a,b]);
+    }
+  }
+  return out;
+}
+function frameFor(P,segs){
+  let best=null,bd=80;
+  for(const[a,b]of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((P[0]-a[0])*dx+(P[1]-a[1])*dy)/L2;t=t<0?0:t>1?1:t;
+    const qx=a[0]+t*dx,qy=a[1]+t*dy,dd=Math.hypot(P[0]-qx,P[1]-qy);if(dd<bd){bd=dd;best={dx,dy,qx,qy}}}
+  if(!best) return {u:[1,0],v:[0,1]};
+  const l=Math.hypot(best.dx,best.dy)||1, u=[best.dx/l,best.dy/l]; let v=[-u[1],u[0]];
+  if((P[0]-best.qx)*v[0]+(P[1]-best.qy)*v[1]<0) v=[-v[0],-v[1]]; // v punta lontano dalla strada
+  return {u,v};
+}
+// colori dei modelli (neutri, senza marchi)
+const PC={white:'#f4f5f7',grey:'#cfd3da',green:'#1f9d55',red:'#e03a3a',ev:'#00b3a0',solar:'#1d3557',glass:'#7fb2e5',cream:'#f1e4c8',roof:'#b5523b',awnR:'#c0392b',awnY:'#f2a900',dark:'#3b4150',sign:'#d62828'};
+function buildPoi3d(){
+  const ref=explore?map.getCenter().toArray():veh; poiBuildRef=ref; poiDirty=false;
+  const src3=map.getSource('poi3d'), srcG=map.getSource('poiground'); if(!src3) return;
+  if(!poiOn){src3.setData({type:'FeatureCollection',features:[]});srcG.setData({type:'FeatureCollection',features:[]});return}
+  const kx=111320*Math.cos(rad(ref[1])), ky=110540, R=explore?3000:2500;
+  poiNear=[...pois.values()].filter(q=>hav(ref,q.p)<(q.k==='food'?1600:R));
+  const segs=roadSegs(ref,kx,ky,R+100), F=[], G=[];
+  for(const q of poiNear){
+    const P=[(q.p[0]-ref[0])*kx,(q.p[1]-ref[1])*ky], fr=frameFor(P,segs);
+    const W=(x,y)=>[ref[0]+(P[0]+x*fr.u[0]+y*fr.v[0])/kx, ref[1]+(P[1]+x*fr.u[1]+y*fr.v[1])/ky];
+    const rect=(x,y,w,l)=>{const r=[W(x-w/2,y-l/2),W(x+w/2,y-l/2),W(x+w/2,y+l/2),W(x-w/2,y+l/2)];r.push(r[0]);return r};
+    const box=(x,y,w,l,b,h,c)=>F.push({type:'Feature',properties:{b,h,c},geometry:{type:'Polygon',coordinates:[rect(x,y,w,l)]}});
+    const pad=(x,y,w,l,g)=>G.push({type:'Feature',properties:{g},geometry:{type:'Polygon',coordinates:[rect(x,y,w,l)]}});
+    const canopy=(oy,w,l,hb,top,band)=>{
+      for(const sx of[-1,1])for(const sy of[-1,1]) box(sx*(w/2-1.2),oy+sy*(l/2-1.2),.45,.45,0,hb,PC.grey);
+      box(0,oy,w+.4,l+.4,hb-.25,hb,band); box(0,oy,w,l,hb,hb+.8,top);
+    };
+    if(q.k==='fuel'){
+      pad(0,1,28,20,'asphalt');
+      canopy(-2,14,9,4.6,PC.white,PC.green);
+      for(const sx of[-3.5,3.5]){box(sx,-2,1.1,3.2,0,.25,PC.grey);box(sx,-2,.8,1.4,.25,1.8,PC.red)}
+      box(0,7.5,12,6,0,3.6,PC.white); box(0,7.5,12.3,6.3,3.6,4.1,PC.green); box(0,4.45,9,.15,.4,2.8,PC.glass);
+      box(-11,-7,1.4,.5,0,6.5,PC.green); box(-11,-7,1.6,.6,4.2,6.2,PC.white);
+    }else if(q.k==='ev'){
+      pad(0,0,18,11,'ev');
+      canopy(0,13,7.5,3.2,PC.solar,PC.white);
+      for(const sx of[-4.2,0,4.2]){box(sx,-3.1,.7,.5,0,1.7,PC.ev);box(sx,-3.1,.5,.52,1.2,1.5,PC.white)}
+      box(-8,-5,.9,.35,0,4,PC.ev);
+    }else if(q.k==='services'){
+      pad(0,2,46,42,'asphalt');
+      box(0,10,30.4,14.4,1,3.8,PC.glass); box(0,10,30,14,0,5.2,PC.cream); box(0,10,30.6,14.6,5.2,5.6,PC.sign);
+      box(0,2.8,10,.6,5.6,7.4,PC.sign); box(0,2.75,8,.5,6,7,PC.white);
+      box(-18,-4,2.2,2.2,0,13,PC.sign); box(-18,-4,3.2,3.2,12,14.5,PC.white);
+      canopy(-11,16,8,4.8,PC.white,PC.sign);
+      for(const sx of[-4,0,4]) box(sx,-11,.8,1.4,0,1.8,PC.red);
+    }else{
+      const awn=q.ff?PC.awnY:PC.awnR;
+      pad(0,-2,14,13,'terrace');
+      box(0,0,10,8,0,3.2,PC.cream); box(0,-4.02,7,.12,.3,2.4,PC.glass);
+      box(0,0,10.8,8.8,3.2,3.7,PC.roof); box(0,0,10.4,5.6,3.7,4.5,PC.roof); box(0,0,10.2,3,4.5,5.2,PC.roof); box(0,0,10,.9,5.2,5.6,PC.roof);
+      for(let i=0;i<5;i++) box(-3.2+i*1.6,-4.85,1.6,1.7,2.25,2.5,i%2?PC.white:awn);
+      box(5.8,-6,.22,.22,0,3.6,PC.dark); box(5.8,-6,.3,1.8,3.6,4.8,awn);
+    }
+  }
+  src3.setData({type:'FeatureCollection',features:F}); srcG.setData({type:'FeatureCollection',features:G});
+  scheduleBuild(0); // toglie gli edifici sostituiti dai modelli
+}
+function addPoiLayers(below){
+  map.addSource('poi3d',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
+  map.addSource('poiground',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
+  map.addLayer({id:'poiground',type:'fill',source:'poiground',paint:{}},map.getLayer('rb0')?'rb0':below); // sotto gli edifici e sotto il percorso
+  map.addLayer({id:'poi3d',type:'fill-extrusion',source:'poi3d',minzoom:14,paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
+  stylePoiGround();
+}
+function stylePoiGround(){
+  const day=C===THEMES.day;
+  try{map.setPaintProperty('poiground','fill-color',['match',['get','g'],'ev',day?'#9fdcc0':'#0f4a3c','terrace',day?'#e9dccb':'#2a2433',day?'#c9ccd3':'#232a3d']);
+      map.setPaintProperty('poiground','fill-opacity',.9)}catch(e){}
+}
+const POI_ICON={
+  fuel:['#1f9d55','<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M7 8h6M15 10l3 3v5a1.5 1.5 0 0 0 3 0V9l-3-3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'],
+  ev:['#00a896','<path d="M13 2 5 14h6l-1 8 8-12h-6z" fill="#fff"/>'],
+  services:['#d62828','<path d="M4 8h12v5a6 6 0 0 1-12 0zM16 9h2a2.5 2.5 0 0 1 0 5h-2M7 2v3M10 2v3M13 2v3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'],
+  food:['#e07a2e','<path d="M7 2v7a2 2 0 0 0 4 0V2M9 11v11M17 2c-2 1-3 4-3 7h3v13" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>']
+};
+function updatePoiMarkers(){
+  const ref=explore?map.getCenter().toArray():veh;
+  const show=poiOn?poiNear.map(q=>({q,dd:hav(ref,q.p)})).filter(o=>o.dd<1200).sort((a,b)=>a.dd-b.dd).slice(0,40):[];
+  const keep=new Set(show.map(o=>o.q.id));
+  for(const[id,m]of poiMk) if(!keep.has(id)){m.remove();poiMk.delete(id)}
+  for(const{q}of show) if(!poiMk.has(q.id)){
+    const el=document.createElement('div'); el.className='poi'; const ic=POI_ICON[q.k];
+    el.innerHTML=`<span style="background:${ic[0]}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">${ic[1]}</svg></span>`;
+    poiMk.set(q.id,new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-6]}).setLngLat(q.p).addTo(map));
+  }
+}
+function poiTick(){
+  if(!poiOn) return;
+  loadPois(veh); if(explore) loadPois(map.getCenter().toArray());
+  const ref=explore?map.getCenter().toArray():veh;
+  if(poiDirty||!poiBuildRef||hav(ref,poiBuildRef)>400) buildPoi3d();
+  updatePoiMarkers();
+}
+
 // ---------- ciclo animazione ----------
 const arrow=$('arrow');
 function frame(t){
@@ -763,6 +933,7 @@ function frame(t){
   if(route&&d-lastPref>500) prefetchAhead();
   if(!explore&&roundOn&&lastBuild&&Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350) scheduleBuild(100);
   if(t-lastCam>500){lastCam=t;updateCams()}
+  if(t-lastPoi>1000){lastPoi=t;poiTick()}
   if(t-lastSrc>200){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
   requestAnimationFrame(frame);
 }
@@ -858,7 +1029,7 @@ $('asz').oninput=e=>{aSize=+e.target.value;applyRouteWidth()};
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
-function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man'))styleExt(l.id)}
+function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi)/.test(l.id))styleExt(l.id)}
 $('bh').oninput=e=>setBh(e.target.value);
 $('hsl').oninput=e=>setBh(e.target.value);
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
@@ -868,6 +1039,7 @@ $('autocam').onclick=()=>{autoCam=!autoCam;setToggle('autocam',autoCam)};
 $('theme').onchange=e=>setTheme(e.target.value);
 $('win').onclick=()=>{winOn=!winOn;setToggle('win',winOn);applyRound()};
 $('camsbtn').onclick=()=>{camsOn=!camsOn;setToggle('camsbtn',camsOn);updateCams()};
+$('poibtn').onclick=()=>{poiOn=!poiOn;setToggle('poibtn',poiOn);buildPoi3d();updatePoiMarkers();scheduleBuild(0)};
 $('round').onclick=()=>{roundOn=!roundOn;setToggle('round',roundOn);applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent=t('pause')};
@@ -876,7 +1048,7 @@ $('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
 // ---------- avvio lingua ----------
 {const sel=$('lang');sel.innerHTML='<option value="auto"></option>'+Object.keys(LANG_NAMES).map(k=>`<option value="${k}">${LANG_NAMES[k]}</option>`).join('');sel.value=langPref;
  sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():langPref;applyLang();sel.options[0].textContent=t('lang_auto')};}
-for(const id of ['terr','arrows','autocam','win','camsbtn','round']) TOGGLES[id]=true;
+for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn']) TOGGLES[id]=true;
 applyLang(); $('lang').options[0].textContent=t('lang_auto');
 map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
 }
