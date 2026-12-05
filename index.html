@@ -143,6 +143,7 @@ body.day #stage{background:#eceee8}
     <div id="camst" style="font-size:12px;color:var(--mute)" data-k="cams_loading">Autovelox: caricamento…</div>
     <button id="poibtn" class="on" aria-pressed="true"></button>
     <div id="poist" style="font-size:12px;color:var(--mute)" data-k="poi_loading">Servizi: caricamento…</div>
+    <button id="treesbtn" class="on" aria-pressed="true"></button>
     <button id="round" class="on" aria-pressed="true"></button>
     <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart" data-i18n="restart">Ricomincia percorso</button>
@@ -272,7 +273,7 @@ function nightify(){
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -304,6 +305,7 @@ function recolorExtras(){
   for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route);
   for(const id of ['win','win-t']) if(map.getLayer(id)) styleWin(id);
   if(map.getLayer('poiground')) stylePoiGround();
+  if(map.getLayer('trees')) styleTrees();
   document.body.classList.toggle('day',C===THEMES.day);
 }
 function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras()}
@@ -384,12 +386,15 @@ function addRounded(st){
   RB.forEach((id,i)=>{map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.2});
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
   addPoiLayers(below);
+  map.addSource('trees',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
+  map.addLayer({id:'trees',type:'fill-extrusion',source:'trees',minzoom:14.5,paint:{'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
+  styleTrees();
   for(const id of ['win','win-t']){map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
     map.addLayer({id,type:'fill-extrusion',source:id,minzoom:15,paint:{}},below);styleWin(id)}
   applyRound();
 }
 function applyRound(){
-  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi)/.test(l.id)){
+  for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees)/.test(l.id)){
     const mine=RB.includes(l.id)||l.id.startsWith('win');
     if(l.id.startsWith('win')&&!winOn){try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}continue}
     const show=mine?roundOn&&roundReady:!(roundOn&&roundReady); // finché gli arrotondati non sono pronti restano i blocchi semplici
@@ -434,7 +439,7 @@ function inset(r,dm){ // restringe verso il baricentro di circa dm metri
   return r.map(q=>[c[0]+(q[0]-c[0])*s,c[1]+(q[1]-c[1])*s]);
 }
 function buildRounded(){
-  if(!roundOn||!map.getSource('rb0')) return;
+  if(!roundOn||!map.getSource('rb0')){if(map.getSource('trees'))buildTrees(veh,700);return}
   let c=veh||map.getCenter().toArray(), BR=1400;
   if(explore){ // esplorazione: edifici di tutta la porzione inquadrata (fino a ~3,5 km dal centro)
     const b=map.getBounds(), mc=map.getCenter(); c=[mc.lng,mc.lat];
@@ -485,7 +490,8 @@ function buildRounded(){
   }
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
-  if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()} // poi aggiunge le finestre in un secondo passaggio
+  if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
+  buildTrees(c,explore?Math.min(BR,1100):700); // poi aggiunge le finestre in un secondo passaggio
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 function styleExt(id){
@@ -902,6 +908,72 @@ function poiTick(){
   updatePoiMarkers();
 }
 
+// ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
+Object.assign(I18N.it,{treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+let treesOn=true;
+const TREE_MAX=1400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
+function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
+  const c=p.class, sc=p.subclass||'';
+  if(c==='wood'||/forest|wood/.test(sc)) return 13;
+  if(/park|garden|recreation_ground|village_green|cemetery/.test(sc)||c==='park') return 24;
+  if(c==='grass'&&/meadow|grassland|scrub|heath/.test(sc)) return 55;
+  return 0;
+}
+function buildTrees(c,R){
+  const src=map.getSource('trees'); if(!src) return;
+  if(!treesOn){src.setData({type:'FeatureCollection',features:[]});return}
+  let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'landcover'}).concat(map.querySourceFeatures('openmaptiles',{sourceLayer:'landuse'}).filter(f=>/park|cemetery|grass/.test(f.properties.class||'')))}catch(e){}
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=60000;
+  for(const f of fs){
+    const sp=vegSpacing(f.properties); if(!sp) continue;
+    const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
+    for(const poly of polys){
+      const rings=poly.map(r=>r.map(q=>[(q[0]-c[0])*kx,(q[1]-c[1])*ky]));
+      let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const q of rings[0]){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+      x0=Math.max(x0,-R);x1=Math.min(x1,R);y0=Math.max(y0,-R);y1=Math.min(y1,R); if(x0>x1||y0>y1) continue;
+      // griglia agganciata al mondo: lo stesso albero esce sempre nello stesso punto
+      const gx0=Math.floor((x0+c[0]*kx)/sp), gx1=Math.floor((x1+c[0]*kx)/sp), gy0=Math.floor((y0+c[1]*ky)/sp), gy1=Math.floor((y1+c[1]*ky)/sp);
+      for(let gx=gx0;gx<=gx1&&budget>0;gx++)for(let gy=gy0;gy<=gy1&&budget-->0;gy++){
+        const key=sp+':'+gx+':'+gy; if(seen.has(key)) continue;
+        const h1=hash(gx*.731,gy*1.37), h2=hash(gy*.513+3,gx*.917+1);
+        if(sp>40&&h1>.35) continue; // nei prati solo qualche albero isolato
+        const x=(gx+.15+.7*h1)*sp-c[0]*kx, y=(gy+.15+.7*h2)*sp-c[1]*ky, dd=Math.hypot(x,y); if(dd>R) continue;
+        let ins=false; for(const r of rings){let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}if(k)ins=!ins}
+        if(!ins) continue; seen.add(key);
+        const pine=sp===13?h2<.5:h2<.25; // boschi misti, nei parchi soprattutto latifoglie
+        cand.push({x,y,dd,pine,s:.75+.55*hash(gx*2.1,gy*.3)});
+      }
+    }
+  }
+  cand.sort((a,b)=>a.dd-b.dd); const F=[];
+  const disc=(x,y,r,n=9)=>{const o=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2+.3;o.push([c[0]+(x+Math.cos(a)*r)/kx,c[1]+(y+Math.sin(a)*r)/ky])}o.push(o[0]);return o};
+  const part=(x,y,r,b,h,s,n)=>F.push({type:'Feature',properties:{b,h,s},geometry:{type:'Polygon',coordinates:[disc(x,y,r,n)]}});
+  for(const q of cand.slice(0,TREE_MAX)){
+    const s=q.s, far=q.dd>450; // gli alberi lontani con meno pezzi
+    if(q.pine){
+      part(q.x,q.y,.25*s,0,2*s,'t',5);
+      part(q.x,q.y,2.2*s,2*s,4.2*s,'p');
+      if(!far) part(q.x,q.y,1.55*s,4.2*s,6.3*s,'p2');
+      part(q.x,q.y,(far?1.2:.9)*s,(far?4.2:6.3)*s,8.2*s,'p');
+      if(!far) part(q.x,q.y,.35*s,8.2*s,9.6*s,'p2',5);
+    }else{
+      part(q.x,q.y,.35*s,0,2.6*s,'t',5);
+      part(q.x,q.y,3.1*s,2.6*s,5.4*s,'o1',10);
+      part(q.x,q.y,2.2*s,5.4*s,6.8*s,'o2');
+    }
+  }
+  src.setData({type:'FeatureCollection',features:F});
+}
+function styleTrees(){
+  const P=C===THEMES.day?TREE_COL.day:TREE_COL.night;
+  try{map.setPaintProperty('trees','fill-extrusion-color',['match',['get','s'],'t',P.t,'o1',P.o1,'o2',P.o2,'p',P.p,P.p2])}catch(e){}
+}
+
 // ---------- ciclo animazione ----------
 const arrow=$('arrow');
 function frame(t){
@@ -1029,7 +1101,7 @@ $('asz').oninput=e=>{aSize=+e.target.value;applyRouteWidth()};
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
-function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi)/.test(l.id))styleExt(l.id)}
+function setBh(v){bh=+v;$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees)/.test(l.id))styleExt(l.id)}
 $('bh').oninput=e=>setBh(e.target.value);
 $('hsl').oninput=e=>setBh(e.target.value);
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
@@ -1040,6 +1112,7 @@ $('theme').onchange=e=>setTheme(e.target.value);
 $('win').onclick=()=>{winOn=!winOn;setToggle('win',winOn);applyRound()};
 $('camsbtn').onclick=()=>{camsOn=!camsOn;setToggle('camsbtn',camsOn);updateCams()};
 $('poibtn').onclick=()=>{poiOn=!poiOn;setToggle('poibtn',poiOn);buildPoi3d();updatePoiMarkers();scheduleBuild(0)};
+$('treesbtn').onclick=()=>{treesOn=!treesOn;setToggle('treesbtn',treesOn);buildTrees(lastBuild||veh,700)};
 $('round').onclick=()=>{roundOn=!roundOn;setToggle('round',roundOn);applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent=t('pause')};
@@ -1048,7 +1121,7 @@ $('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
 // ---------- avvio lingua ----------
 {const sel=$('lang');sel.innerHTML='<option value="auto"></option>'+Object.keys(LANG_NAMES).map(k=>`<option value="${k}">${LANG_NAMES[k]}</option>`).join('');sel.value=langPref;
  sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():langPref;applyLang();sel.options[0].textContent=t('lang_auto')};}
-for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn']) TOGGLES[id]=true;
+for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn']) TOGGLES[id]=true;
 applyLang(); $('lang').options[0].textContent=t('lang_auto');
 map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
 }
