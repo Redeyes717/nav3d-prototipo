@@ -152,11 +152,13 @@ body.day #stage{background:#eceee8}
 const $=id=>document.getElementById(id);
 const THEMES={
   night:{land:'#0c1222',park:'#0c1a1c',water:'#0a2440',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff',
-    rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],hs:['#010208','#2a3c72','#0a1430'],
+    rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],
+    pal:['#1b2442','#222e54','#161f3a','#283561','#231f45','#16283f','#1f2a4e','#2a3048'],hs:['#010208','#2a3c72','#0a1430'],
     sky:{'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
     light:{color:'#a9c1ff',intensity:.42},win:{lit:'#f2c477',lit2:'#ffe2a8',off:'#0d1326',op:.5}},
   day:{land:'#eceee8',park:'#cfe5c3',water:'#9fcbef',road:'#ffffff',roadMain:'#ffe7a3',casing:'#cfd4de',bld:'#dfe3ec',bldTop:'#f3f5fa',text:'#36415a',halo:'#ffffff',route:'#1484ff',
-    rb:[['#d3d8e4','#e9ecf3'],['#dce0ea','#f0f2f7'],['#e4e8f0','#f7f8fb'],['#c4cde0','#e3e8f3']],hs:['#56617a','#ffffff','#8a93a8'],
+    rb:[['#d3d8e4','#e9ecf3'],['#dce0ea','#f0f2f7'],['#e4e8f0','#f7f8fb'],['#c4cde0','#e3e8f3']],
+    pal:['#e3e6ee','#f0e5da','#e0ebe2','#e5e1ef','#efe9d8','#dbe6f0','#efdfe3','#e8eadf'],hs:['#56617a','#ffffff','#8a93a8'],
     sky:{'sky-color':'#7fbaf5','horizon-color':'#dcebfb','fog-color':'#e9f1fa','sky-horizon-blend':.5,'horizon-fog-blend':.5,'fog-ground-blend':.2},
     light:{color:'#ffffff',intensity:.3},win:{lit:'#4f5e7c',lit2:'#5d6f92',off:'#4f5e7c',op:.85}}
 };
@@ -370,20 +372,21 @@ function buildRounded(){
       const holes=poly.slice(1).map(h=>roundRing(h,1.2,o,kx,ky)).filter(Boolean);
       const P=f.properties, real=src==='ovt'?(P.height||(P.num_floors?P.num_floors*FLOOR+.8:0)):(P.render_height||0);
       const base=(src==='ovt'?P.min_height:P.render_min_height)||0, h=simHeight(real,area,o[0],o[1]);
+      const cr=hash(o[0]*3.1+7,o[1]*2.7+3), ci=cr<.42?0:1+Math.floor((cr-.42)/.58*(C.pal.length-1)*.9999); // ~40% tono base, il resto sparso
       let cx=0,cy=0,rad2=0;for(let i=0;i<outer.length-1;i++){cx+=outer[i][0];cy+=outer[i][1]}cx/=outer.length-1;cy/=outer.length-1;
       for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
-        L[3].push({type:'Feature',properties:{h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
+        L[3].push({type:'Feature',properties:{h,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
         if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h+.9,area,L[5],o[0]*997+o[1]*1013);
         continue;
       }
       const tall=h-base>4;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
-      L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
+      L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
-        L[1].push({type:'Feature',properties:{h:h-.3,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,.55),o,kx,ky)]}});
-        L[2].push({type:'Feature',properties:{h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,1.2),o,kx,ky)]}});
+        L[1].push({type:'Feature',properties:{h:h-.3,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,.55),o,kx,ky)]}});
+        L[2].push({type:'Feature',properties:{h,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,1.2),o,kx,ky)]}});
       }
     }
   }
@@ -391,11 +394,14 @@ function buildRounded(){
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()} // poi aggiunge le finestre in un secondo passaggio
 }
+function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 function styleExt(id){
   if(id.startsWith('win')) return styleWin(id);
   if(RB.includes(id)){
     const i=RB.indexOf(id), s=(p,v)=>{try{map.setPaintProperty(id,p,v)}catch(e){}};
-    s('fill-extrusion-color',['interpolate',['linear'],['get','t'],0,C.rb[i][0],45,C.rb[i][1]]);
+    const amt=[0,.07,.14,.12][i], to=C===THEMES.day?'#ffffff':'#8fa6e0'; // gradini del tetto e vetro un filo più chiari
+    const m=['match',['get','c']]; C.pal.forEach((col,k)=>m.push(k,mixHex(col,to,amt))); m.push(mixHex(C.pal[0],to,amt));
+    s('fill-extrusion-color',m);
     s('fill-extrusion-height',['*',bh,['get','h']]);s('fill-extrusion-base',['*',bh,['get','b']]);
     s('fill-extrusion-opacity',id==='rbt'?GLASS:1);s('fill-extrusion-vertical-gradient',true);
     return;
