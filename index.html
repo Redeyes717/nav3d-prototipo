@@ -876,12 +876,37 @@ function addPois(j){
     if(e.type==='node'&&(g.highway==='speed_camera'||g.enforcement==='maxspeed')){if(!cams.has(e.id)){cams.set(e.id,{id:e.id,p:[e.lon,e.lat],v:parseInt(g.maxspeed)||0,dir:g.direction});camNew=true}continue}
     const k=(g.highway==='services'||g.highway==='rest_area')?'services':g.amenity==='fuel'?'fuel':g.amenity==='charging_station'?'ev':(g.amenity==='restaurant'||g.amenity==='fast_food')?'food':g.amenity==='police'?'police':null;
     if(!k) continue; const key=e.type[0]+e.id;
-    if(!pois.has(key)){pois.set(key,{id:key,k,p:[lon,lat],ff:g.amenity==='fast_food',cc:/carabinieri/i.test((g.operator||'')+' '+(g.name||'')+' '+(g['police:IT']||''))});n++}
+    if(poiAdd(key,{id:key,k,p:[lon,lat],ff:g.amenity==='fast_food',cc:/carabinieri/i.test((g.operator||'')+' '+(g.name||'')+' '+(g['police:IT']||''))})) n++;
   }
   if(camNew||j) setT('camst','cams_n',{n:cams.size});
-  if(n){poiDirty=true;const c={fuel:0,ev:0,services:0,food:0,police:0};for(const v of pois.values())c[v.k]++;setT('poist','poi_n',{f:c.fuel,e:c.ev,s:c.services,r:c.food,p:c.police})}
+  if(n){poiDirty=true;poiCount()}
 }
-let poiBusy=false;
+// i punti già presenti nelle tessere della mappa (OpenFreeMap): disponibili subito, senza limiti di richieste
+const poiGrid=new Map(); // tipo + cella di ~30 m -> evita doppioni tra tessere e Overpass
+const gkey=(k,p,dx=0,dy=0)=>k+':'+(Math.floor(p[0]*3000)+dx)+':'+(Math.floor(p[1]*3000)+dy);
+function poiExists(k,p){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(poiGrid.has(gkey(k,p,i,j)))return true;return false}
+function poiAdd(key,o){if(pois.has(key)||poiExists(o.k,o.p))return false;pois.set(key,o);poiGrid.set(gkey(o.k,o.p),key);return true}
+function poiCount(){const c={fuel:0,ev:0,services:0,food:0,police:0};for(const v of pois.values())c[v.k]++;setT('poist','poi_n',{f:c.fuel,e:c.ev,s:c.services,r:c.food,p:c.police})}
+function tileKind(P){
+  const c=P.class||'', sc=P.subclass||'';
+  if(sc==='charging_station'||c==='charging_station') return 'ev';
+  if(sc==='fuel'||c==='fuel') return 'fuel';
+  if(sc==='police'||c==='police') return 'police';
+  if(sc==='restaurant'||sc==='fast_food'||c==='restaurant'||c==='fast_food') return 'food';
+  if(sc==='services'||sc==='rest_area') return 'services';
+  return null;
+}
+function poisFromTiles(){
+  let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'poi'})}catch(e){return}
+  let n=0;
+  for(const f of fs){
+    if(f.geometry.type!=='Point') continue; const k=tileKind(f.properties); if(!k) continue;
+    const p=f.geometry.coordinates, P=f.properties;
+    if(poiAdd('t'+k+(f.id??'')+':'+p[0].toFixed(5)+','+p[1].toFixed(5),{id:'t'+k+p[0].toFixed(5)+p[1].toFixed(5),k,p,ff:(P.subclass||P.class)==='fast_food',cc:/carabinieri/i.test(P.name||'')})) n++;
+  }
+  if(n){poiDirty=true;poiCount()}
+}
+let poiBusy=false, tileTick=0;
 async function loadPois(p){
   if(poiBusy||Date.now()<poiRetryAt) return;
   const cx=Math.floor(p[0]/CELL), cy=Math.floor(p[1]/CELL);
@@ -892,7 +917,7 @@ async function loadPois(p){
     if(j){addPois(j);poiFails=0}
     else{for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++) poiCells.delete((cx+i)+':'+(cy+k));
       poiFails++;poiRetryAt=Date.now()+Math.min(120000,10000*2**(poiFails-1)); // attesa crescente: niente raffiche di richieste
-      setT('poist','poi_err');setT('camst','cams_err');poiBusy=false;return}
+      if(!pois.size)setT('poist','poi_err');if(!cams.size)setT('camst','cams_err');poiBusy=false;return}
     poiBusy=false;
   }
   if(!foodRef||hav(foodRef,p)>1500){ // ristoranti: tanti, quindi solo nel raggio di 3 km, aggiornati ogni 1,5 km
@@ -1025,6 +1050,7 @@ function updatePoiMarkers(){
   }
 }
 function poiTick(){
+  if(++tileTick%2===1) poisFromTiles();
   loadPois(veh); if(explore) loadPois(map.getCenter().toArray());
   if(!poiOn) return;
   const ref=explore?map.getCenter().toArray():veh;
