@@ -17,7 +17,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #map{position:absolute;inset:0}
 .maplibregl-ctrl-attrib{background:rgba(7,11,22,.6)!important;font-size:10px}.maplibregl-ctrl-attrib a{color:#8ea0c4!important}
 /* vignetta + nebbia alta per immersività */
-#vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,11,22,.95) 0%,rgba(7,11,22,.35) 18%,rgba(7,11,22,0) 34%),radial-gradient(ellipse at 50% 70%,transparent 55%,rgba(2,4,10,.55) 100%)}
+#vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,11,22,.8) 0%,rgba(7,11,22,.2) 14%,rgba(7,11,22,0) 26%),radial-gradient(ellipse at 50% 70%,transparent 55%,rgba(2,4,10,.55) 100%)}
 /* freccia */
 #arrow{position:absolute;left:0;top:0;width:120px;height:120px;pointer-events:none;will-change:transform}
 #arrow svg{width:100%;height:100%;overflow:visible}
@@ -39,7 +39,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 button,select{font:600 14px Inter,system-ui,sans-serif;color:var(--ink);background:#1a2340;border:1px solid #2a3760;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
 button:focus-visible,select:focus-visible{outline:2px solid var(--route);outline-offset:2px}
 button.on{background:#0a6fd6;border-color:#1fb8ff}
-#panel{position:absolute;right:12px;bottom:92px;padding:14px;width:250px;display:none;gap:10px;flex-direction:column}
+#panel{position:absolute;right:12px;bottom:92px;padding:14px;width:250px;max-height:calc(100% - 110px);overflow-y:auto;display:none;gap:10px;flex-direction:column}
 #panel.open{display:flex}
 #panel label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
 input[type=range]{width:100%;accent-color:var(--route)}
@@ -85,6 +85,8 @@ input[type=range]{width:100%;accent-color:var(--route)}
     <label>Inclinazione camera <input id="pitch" type="range" min="40" max="80" value="66"></label>
     <label>Zoom <input id="zoom" type="range" min="15.5" max="19" step=".1" value="17.4"></label>
     <label>Altezza edifici <input id="bh" type="range" min="0" max="2" step=".1" value="1"></label>
+    <label>Rilievo montagne (esagerazione) <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
+    <button id="terr" class="on" aria-pressed="true">Rilievo 3D: attivo</button>
     <label>Velocità simulata (km/h) <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart">Ricomincia percorso</button>
   </div>
@@ -97,7 +99,7 @@ input[type=range]{width:100%;accent-color:var(--route)}
 const $=id=>document.getElementById(id);
 const C={bg:'#070b16',land:'#0c1222',park:'#0c1a1c',water:'#0a2440',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff'};
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
-let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=17.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false;
+let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=17.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5;
 
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,attributionControl:{compact:true},interactive:true});
 
@@ -130,7 +132,25 @@ function nightify(){
     map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,paint:{}});
     styleExt('b3d');
   }
+  addTerrain(st);
   try{map.setSky({'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3})}catch(e){}
+}
+// ---------- rilievo DEM (AWS Terrain Tiles, formato Terrarium, gratuito) ----------
+const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'Rilievo: <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
+function addTerrain(st){
+  try{
+    map.addSource('dem-terrain',DEM);
+    map.addSource('dem-shade',DEM); // sorgente separata per l'ombreggiatura, consigliata da MapLibre
+    const below=(st.layers.find(l=>l.type==='fill-extrusion'||l.type==='symbol')||{}).id;
+    map.addLayer({id:'hillshade',type:'hillshade',source:'dem-shade',paint:{
+      'hillshade-shadow-color':'#010208','hillshade-highlight-color':'#2a3c72','hillshade-accent-color':'#0a1430',
+      'hillshade-illumination-direction':315,'hillshade-exaggeration':.65}},below);
+    applyTerrain();
+  }catch(e){console.warn('DEM non disponibile',e)}
+}
+function applyTerrain(){
+  try{map.setTerrain(terrOn?{source:'dem-terrain',exaggeration:exag}:null)}catch(e){}
+  try{map.setLayoutProperty('hillshade','visibility',terrOn?'visible':'none')}catch(e){}
 }
 function styleExt(id){
   const h=['*',bh,['coalesce',['get','render_height'],['get','height'],8]], b=['*',bh,['coalesce',['get','render_min_height'],['get','min_height'],0]];
@@ -240,6 +260,8 @@ $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
 $('bh').oninput=e=>{bh=+e.target.value;for(const l of map.getStyle().layers)if(l.type==='fill-extrusion')styleExt(l.id)};
+$('exag').oninput=e=>{exag=+e.target.value;applyTerrain()};
+$('terr').onclick=()=>{terrOn=!terrOn;const b=$('terr');b.classList.toggle('on',terrOn);b.setAttribute('aria-pressed',terrOn);b.textContent='Rilievo 3D: '+(terrOn?'attivo':'spento');applyTerrain()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{setRoute(await getRoute(START,dest));playing=true;$('play').textContent='Pausa'};
 }
