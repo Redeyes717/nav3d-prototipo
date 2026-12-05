@@ -47,6 +47,11 @@ input[type=range]{width:100%;accent-color:var(--route)}
 #hs span{font-size:13px;font-weight:800;white-space:nowrap}
 #hsl{writing-mode:vertical-lr;direction:rtl;width:44px;height:150px;margin:0}
 @media(max-height:520px){#hsl{height:100px}}
+body.day{--panel:rgba(255,255,255,.9);--ink:#0e1830;--mute:#56647f}
+body.day button,body.day select{background:#eef2fa;border-color:#cdd6ea;color:#0e1830}
+body.day button.on{background:#1484ff;border-color:#1484ff;color:#fff}
+body.day #vignette{background:linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 18%),radial-gradient(ellipse at 50% 70%,transparent 60%,rgba(20,30,60,.18) 100%)}
+body.day #stage{background:#eceee8}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
@@ -94,6 +99,8 @@ input[type=range]{width:100%;accent-color:var(--route)}
     <button id="terr" class="on" aria-pressed="true">Rilievo 3D: attivo</button>
     <button id="arrows" class="on" aria-pressed="true">Frecce di manovra: attive</button>
     <button id="autocam" class="on" aria-pressed="true">Zoom automatico alle svolte: attivo</button>
+    <label>Modalità<select id="theme"><option value="auto">Automatica (giorno 7–18)</option><option value="night">Notte</option><option value="day">Giorno</option></select></label>
+    <button id="win" class="on" aria-pressed="true">Finestre: attive</button>
     <button id="round" class="on" aria-pressed="true">Edifici arrotondati: attivi</button>
     <label>Velocità simulata (km/h) <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
     <button id="restart">Ricomincia percorso</button>
@@ -105,7 +112,18 @@ input[type=range]{width:100%;accent-color:var(--route)}
 <script>
 {
 const $=id=>document.getElementById(id);
-const C={bg:'#070b16',land:'#0c1222',park:'#0c1a1c',water:'#0a2440',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff'};
+const THEMES={
+  night:{land:'#0c1222',park:'#0c1a1c',water:'#0a2440',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff',
+    rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],hs:['#010208','#2a3c72','#0a1430'],
+    sky:{'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
+    light:{color:'#a9c1ff',intensity:.42},win:{lit:'#f2c477',lit2:'#ffe2a8',off:'#0d1326',op:.5}},
+  day:{land:'#eceee8',park:'#cfe5c3',water:'#9fcbef',road:'#ffffff',roadMain:'#ffe7a3',casing:'#cfd4de',bld:'#dfe3ec',bldTop:'#f3f5fa',text:'#36415a',halo:'#ffffff',route:'#1484ff',
+    rb:[['#d3d8e4','#e9ecf3'],['#dce0ea','#f0f2f7'],['#e4e8f0','#f7f8fb'],['#c4cde0','#e3e8f3']],hs:['#56617a','#ffffff','#8a93a8'],
+    sky:{'sky-color':'#7fbaf5','horizon-color':'#dcebfb','fog-color':'#e9f1fa','sky-horizon-blend':.5,'horizon-fog-blend':.5,'fog-ground-blend':.2},
+    light:{color:'#ffffff',intensity:.3},win:{lit:'#4f5e7c',lit2:'#5d6f92',off:'#4f5e7c',op:.85}}
+};
+let themeMode='auto', C=THEMES[autoTheme()];
+function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=17.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=17.4, mans=[];
 
@@ -113,8 +131,19 @@ const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.o
 
 // ---------- tema notte applicato a qualunque stile ----------
 function nightify(){
-  const st=map.getStyle(); let hasExt=false;
-  for(const l of st.layers){
+  const st=map.getStyle(); const hasExt=st.layers.some(l=>l.type==='fill-extrusion');
+  recolor();
+  if(!hasExt && st.sources.openmaptiles){
+    map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,paint:{}});
+    styleExt('b3d');
+  }
+  addTerrain(st);
+  addRounded(map.getStyle());
+  recolorExtras();
+}
+function recolor(){
+  for(const l of map.getStyle().layers){
+    if(/^(rb|man|win|route|dest|hillshade)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -132,18 +161,23 @@ function nightify(){
       else if(/boundary|admin/.test(id)) set('line-opacity',.25);
       else set('line-opacity',.35);
     }
-    else if(l.type==='fill-extrusion'){hasExt=true; styleExt(l.id)}
+    else if(l.type==='fill-extrusion') styleExt(l.id);
     else if(l.type==='symbol'){set('text-color',C.text);set('text-halo-color',C.halo);set('text-halo-width',1.4);set('icon-opacity',.35);
       if(/poi/.test(id)) try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}}
   }
-  if(!hasExt && st.sources.openmaptiles){
-    map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,paint:{}});
-    styleExt('b3d');
-  }
-  addTerrain(st);
-  addRounded(map.getStyle());
-  try{map.setSky({'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3})}catch(e){}
 }
+function recolorExtras(){
+  const sp=(id,p,v)=>{try{if(map.getLayer(id))map.setPaintProperty(id,p,v)}catch(e){}};
+  sp('hillshade','hillshade-shadow-color',C.hs[0]);sp('hillshade','hillshade-highlight-color',C.hs[1]);sp('hillshade','hillshade-accent-color',C.hs[2]);
+  try{map.setSky(C.sky)}catch(e){}
+  try{map.setLight({anchor:'map',color:C.light.color,intensity:C.light.intensity,position:[1.4,210,35]})}catch(e){}
+  for(const id of RB) if(map.getLayer(id)) styleExt(id);
+  for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route);
+  for(const id of ['win','win-t']) if(map.getLayer(id)) styleWin(id);
+  document.body.classList.toggle('day',C===THEMES.day);
+}
+function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras()}
+setInterval(()=>{if(themeMode==='auto'&&C!==THEMES[autoTheme()])setTheme('auto')},60000);
 // ---------- rilievo DEM (AWS Terrain Tiles, formato Terrarium, gratuito) ----------
 const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'Rilievo: <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
 function addTerrain(st){
@@ -152,7 +186,6 @@ function addTerrain(st){
     map.addSource('dem-shade',DEM); // sorgente separata per l'ombreggiatura, consigliata da MapLibre
     const below=(st.layers.find(l=>l.type==='fill-extrusion'||l.type==='symbol')||{}).id;
     map.addLayer({id:'hillshade',type:'hillshade',source:'dem-shade',paint:{
-      'hillshade-shadow-color':'#010208','hillshade-highlight-color':'#2a3c72','hillshade-accent-color':'#0a1430',
       'hillshade-illumination-direction':315,'hillshade-exaggeration':.65}},below);
     applyTerrain();
   }catch(e){console.warn('DEM non disponibile',e)}
@@ -162,19 +195,52 @@ function applyTerrain(){
   try{map.setLayoutProperty('hillshade','visibility',terrOn?'visible':'none')}catch(e){}
 }
 // ---------- edifici arrotondati + altezze simulate ----------
-const RB=['rb0','rb1','rb2','rbt'], RB_COL=[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']];
+const RB=['rb0','rb1','rb2','rbt'];
 const NEAR_M=22, GLASS=.4; // edifici entro ~22 m dal percorso: opacità 40% (trasparenza 60%)
-let roundOn=true, lastBuild=null, buildT=0;
+let roundOn=true, lastBuild=null, buildT=0, winOn=true;
+const WIN_R=650, WIN_MAX=45000, FLOOR=3.2;
+// finestre: piccoli volumi sporgenti 12 cm dalla facciata, un'unica griglia per piano proporzionata all'edificio
+function addWindows(ring,o,kx,ky,base,h,area,out,seed){
+  const n=ring.length-1; let sa=0; for(let i=0;i<n;i++) sa+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
+  const sgn=sa>0?1:-1;
+  const ww=area>1500?1.7:area>600?1.45:area>200?1.2:1.0, wh=Math.min(1.8,ww*1.25), sp=ww*2.3;
+  const floors=Math.max(1,Math.floor((h-base-.8)/FLOOR+1e-6));
+  for(let i=0;i<n&&out.length<WIN_MAX;i++){
+    const a=ring[i],b=ring[i+1],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+    if(len<sp*.9) continue;
+    const u=[dx/len,dy/len], nn=[sgn*u[1],-sgn*u[0]], cnt=Math.floor((len-.6)/sp); if(cnt<1) continue;
+    const m0=(len-cnt*sp)/2;
+    for(let f=0;f<floors;f++){
+      const wb=base+f*FLOOR+.95, wt=wb+wh; if(wt>h-.9) break;
+      for(let k=0;k<cnt;k++){
+        const cc=m0+sp*(k+.5), p=t=>[a[0]+u[0]*t,a[1]+u[1]*t];
+        const p1=p(cc-ww/2),p2=p(cc+ww/2),o1=.02,o2=.14;
+        const q=[[p1[0]+nn[0]*o1,p1[1]+nn[1]*o1],[p2[0]+nn[0]*o1,p2[1]+nn[1]*o1],[p2[0]+nn[0]*o2,p2[1]+nn[1]*o2],[p1[0]+nn[0]*o2,p1[1]+nn[1]*o2]];
+        q.push(q[0]);
+        const r=hash(seed+i*1.7+k*.37,seed*.5+f*1.31);
+        out.push({type:'Feature',properties:{b:wb,h:wt,l:r<.5?2:r<.62?1:0},geometry:{type:'Polygon',coordinates:[toLL(q,o,kx,ky)]}});
+      }
+    }
+  }
+}
+function styleWin(id){
+  const s=(p,v)=>{try{map.setPaintProperty(id,p,v)}catch(e){}}, W=C.win;
+  s('fill-extrusion-color',['match',['get','l'],2,W.lit,1,W.lit2,W.off]);
+  s('fill-extrusion-base',['*',bh,['get','b']]);s('fill-extrusion-height',['*',bh,['get','h']]);
+  s('fill-extrusion-opacity',id==='win-t'?Math.min(W.op,GLASS):W.op);s('fill-extrusion-vertical-gradient',false);
+}
 function addRounded(st){
   const below=(st.layers.find(l=>l.type==='symbol')||{}).id;
   RB.forEach((id,i)=>{map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.2});
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
-  try{map.setLight({anchor:'map',color:'#a9c1ff',intensity:.42,position:[1.4,210,35]})}catch(e){}
+  for(const id of ['win','win-t']){map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
+    map.addLayer({id,type:'fill-extrusion',source:id,minzoom:15,paint:{}},below);styleWin(id)}
   applyRound();
 }
 function applyRound(){
   for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!l.id.startsWith('man')){
-    const mine=RB.includes(l.id);
+    const mine=RB.includes(l.id)||l.id.startsWith('win');
+    if(l.id.startsWith('win')&&!winOn){try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}continue}
     try{map.setLayoutProperty(l.id,'visibility',(mine===roundOn)?'visible':'none')}catch(e){}
   }
   if(roundOn) scheduleBuild(0);
@@ -214,7 +280,7 @@ function buildRounded(){
   if(!roundOn||!map.getSource('rb0')) return;
   const c=route?ptAt(d):map.getCenter().toArray(); lastBuild=c;
   let fs; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}
-  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[]];
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[]];
   const segs=[]; // tratti di percorso rimanente vicini, in metri locali rispetto a c
   if(route){const i0=Math.max(0,idxAt(d)-1);for(let i=i0;i<route.length-1;i++){
     const a=[(route[i][0]-c[0])*kx,(route[i][1]-c[1])*ky],b=[(route[i+1][0]-c[0])*kx,(route[i+1][1]-c[1])*ky];
@@ -236,9 +302,11 @@ function buildRounded(){
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
         L[3].push({type:'Feature',properties:{h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
+        if(winOn&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h+.9,area,L[5],o[0]*997+o[1]*1013);
         continue;
       }
       const tall=h-base>4;
+      if(winOn&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
       L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
         L[1].push({type:'Feature',properties:{h:h-.3,b:base,t:h},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,.55),o,kx,ky)]}});
@@ -247,11 +315,13 @@ function buildRounded(){
     }
   }
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
+  ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
 }
 function styleExt(id){
+  if(id.startsWith('win')) return styleWin(id);
   if(RB.includes(id)){
     const i=RB.indexOf(id), s=(p,v)=>{try{map.setPaintProperty(id,p,v)}catch(e){}};
-    s('fill-extrusion-color',['interpolate',['linear'],['get','t'],0,RB_COL[i][0],45,RB_COL[i][1]]);
+    s('fill-extrusion-color',['interpolate',['linear'],['get','t'],0,C.rb[i][0],45,C.rb[i][1]]);
     s('fill-extrusion-height',['*',bh,['get','h']]);s('fill-extrusion-base',['*',bh,['get','b']]);
     s('fill-extrusion-opacity',id==='rbt'?GLASS:1);s('fill-extrusion-vertical-gradient',true);
     return;
@@ -410,6 +480,8 @@ $('terr').onclick=()=>{terrOn=!terrOn;const b=$('terr');b.classList.toggle('on',
 function tog(id,on,txt){const b=$(id);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=txt+(on?'attiv'+(id==='arrows'?'e':'o'):'disattivat'+(id==='arrows'?'e':'o'))}
 $('arrows').onclick=()=>{arrowsOn=!arrowsOn;tog('arrows',arrowsOn,'Frecce di manovra: ');applyArrows()};
 $('autocam').onclick=()=>{autoCam=!autoCam;tog('autocam',autoCam,'Zoom automatico alle svolte: ')};
+$('theme').onchange=e=>setTheme(e.target.value);
+$('win').onclick=()=>{winOn=!winOn;const b=$('win');b.classList.toggle('on',winOn);b.setAttribute('aria-pressed',winOn);b.textContent='Finestre: '+(winOn?'attive':'disattivate');applyRound()};
 $('round').onclick=()=>{roundOn=!roundOn;const b=$('round');b.classList.toggle('on',roundOn);b.setAttribute('aria-pressed',roundOn);b.textContent='Edifici arrotondati: '+(roundOn?'attivi':'spenti');applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{setRoute(await getRoute(START,dest));playing=true;$('play').textContent='Pausa'};
