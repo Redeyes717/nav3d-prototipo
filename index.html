@@ -89,13 +89,15 @@ body.day #stage{background:#eceee8}
     <div class="kv"><b id="rem">--</b><span>min</span></div>
     <div class="kv"><b id="km">--</b><span>km</span></div>
     <div class="sp"></div>
+    <button id="simbtn" title="Simula la navigazione dalla partenza all'arrivo">Simula</button>
     <button id="play" aria-label="Pausa">Pausa</button>
-    <button id="mult">×1</button>
+    <button id="mult" aria-label="Velocità simulazione">×1</button>
+    <button id="stop">Stop</button>
     <button id="cfg" aria-expanded="false">Grafica</button>
   </div>
   <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" min="0.2" max="3" step="0.1" value="1" aria-label="Esagerazione altezza edifici"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <button id="recenter" class="card" hidden>Ricentra</button>
-  <div id="pick" class="card" hidden><div><b>Arrivo qui?</b><div id="pkd" class="s"></div></div><button id="pkgo" class="on">Avvia navigazione</button><button id="pkno">Annulla</button></div>
+  <div id="pick" class="card" hidden><div><b>Arrivo qui?</b><div id="pkd" class="s"></div></div><button id="pkgo" class="on">Avvia navigazione</button><button id="pksim">Simula</button><button id="pkno">Annulla</button></div>
   <div id="panel" class="card">
     <label>Posizione<select id="mode"><option value="gps">GPS reale</option><option value="sim">Simulazione</option></select></label>
     <div id="gpsst" style="font-size:12px;color:var(--mute)">GPS non ancora attivo</div>
@@ -413,6 +415,7 @@ const MOD={left:'a sinistra',right:'a destra','slight left':'leggermente a sinis
 const fmtD=m=>m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':(m>=100?Math.round(m/10)*10:Math.max(0,Math.round(m)))+' m';
 let lastTurnKey='';
 function hud(){
+  $('simbtn').style.display=route&&!(mode==='sim'&&playing&&!arrived)?'':'none';
   if(!route){
     if(lastTurnKey!=='none'){lastTurnKey='none';$('tic').innerHTML=turnIcon(null);$('tname').textContent='Muovi la mappa e tocca un punto';}
     $('tdist').textContent='Scegli la destinazione';
@@ -480,7 +483,7 @@ function startGps(){
 }
 function setMode(m){
   mode=m; $('mode').value=m;
-  for(const id of ['play','mult']) $(id).style.display=m==='sim'?'':'none';
+  for(const id of ['play','mult','stop']) $(id).style.display=m==='sim'?'':'none';
   if(m==='gps'&&route){firstMatch=true;dTarget=d}
   if(m==='sim'&&route&&!playing){playing=true;$('play').textContent='Pausa'}
 }
@@ -576,6 +579,12 @@ $('pkgo').onclick=async()=>{
   if(mode==='sim'){playing=true;$('play').textContent='Pausa'}
   explore=true; recenter();
 };
+$('pksim').onclick=async()=>{
+  if(!pending) return; dest=pending; pending=null; $('pick').hidden=true;
+  map.getSource('pick').setData({type:'FeatureCollection',features:[]});
+  msg('Calcolo percorso…',1500);
+  setRoute(await getRoute(mode==='gps'&&gps?gps.p:veh,dest)); startSim();
+};
 $('pkno').onclick=()=>{pending=null;$('pick').hidden=true;map.getSource('pick').setData({type:'FeatureCollection',features:[]})};
 $('recenter').onclick=recenter;
 window.addEventListener('resize',()=>{map.resize();pad()});
@@ -583,7 +592,22 @@ window.addEventListener('resize',()=>{map.resize();pad()});
 // ---------- controlli ----------
 function msg(t,ms){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(msg.t);if(ms)msg.t=setTimeout(()=>m.hidden=true,ms)}
 $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pausa':'Avvia';$('play').setAttribute('aria-label',playing?'Pausa':'Avvia')};
-$('mult').onclick=()=>{mult=mult===1?2:mult===2?4:1;$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1)};
+const MULTS=[1,2,3,4,6,10];
+$('mult').onclick=()=>{mult=MULTS[(MULTS.indexOf(mult)+1)%MULTS.length];$('mult').textContent='×'+mult;$('mult').classList.toggle('on',mult>1)};
+function startSim(){ // simulazione dalla partenza all'arrivo del percorso attuale
+  if(!route){msg('Prima scegli una destinazione toccando la mappa.',2500);return}
+  modeChosen=true; setMode('sim'); d=0; dTarget=0; arrived=false; playing=true; lastTurnKey='';
+  $('play').textContent='Pausa'; $('play').setAttribute('aria-label','Pausa');
+  camBear=brg(route[0],ptAt(25)); explore=true; recenter();
+}
+function stopSim(){
+  playing=false; d=0; dTarget=0; arrived=false; lastTurnKey='';
+  $('play').textContent='Avvia'; $('play').setAttribute('aria-label','Avvia');
+  if(gps){setMode('gps');msg('Simulazione arrestata: torno alla posizione GPS.',2000)}
+  else msg('Simulazione arrestata. Premi Avvia o Simula per ripartire.',2500);
+}
+$('simbtn').onclick=startSim;
+$('stop').onclick=stopSim;
 $('cfg').onclick=()=>{const o=$('panel').classList.toggle('open');$('cfg').setAttribute('aria-expanded',o);$('hs').style.display=o?'none':'';$('cfg').classList.toggle('on',o)};
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
