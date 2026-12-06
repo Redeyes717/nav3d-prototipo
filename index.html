@@ -804,7 +804,7 @@ function buildArrows(){
   const fc={type:'FeatureCollection',features:feats};
   for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(fc);
 }
-function applyArrows(){for(const id of ['man-3d','man-sh-fill','man-sh-soft'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
+function applyArrows(){for(const id of ['man-3d','man-sh-fill','man-sh-soft','man-glow','man-glow-wide'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
 function manFactor(){ // 0 = camera scelta dall'utente, 1 = vista ravvicinata dall'alto sulla svolta
   let f=0; for(const at of mans){const k=at-d; if(k<-MAN_AFTER||k>MAN_BEFORE) continue;
     f=Math.max(f,k>MAN_FULL?(MAN_BEFORE-k)/(MAN_BEFORE-MAN_FULL):1)}
@@ -947,7 +947,7 @@ function recenter(){
 
 // ---------- autovelox da OpenStreetMap (Overpass API), avviso solo visivo ----------
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-const CELL=.25; let lastPad=0, lastPoi=0, cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
+const CELL=.25; let lastGlow=0, lastPad=0, lastPoi=0, cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
 function loadCams(p){loadPois(p)} // autovelox scaricati nella stessa richiesta dei servizi
 function camEl(c){
   const el=document.createElement('div'); el.className='cam';
@@ -1442,6 +1442,10 @@ function frame(t){
   if(route&&d-lastPref>500) prefetchAhead();
   if(!explore&&roundOn&&lastBuild&&Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350) scheduleBuild(100);
   try{updateSky(dt)}catch(e){}
+  if(arrowsOn&&mans.length&&t-lastGlow>50){lastGlow=t; // pulsazione delle frecce di svolta (periodo 1,2 s)
+    const ph=(Math.sin(t/1000*Math.PI*2/1.2)+1)/2;
+    try{map.setPaintProperty('man-glow','line-opacity',.35+.6*ph);const dayG=C===THEMES.day;map.setPaintProperty('man-glow-wide','line-color',dayG?'#00b4ff':'#2ec5ff');map.setPaintProperty('man-glow-wide','line-opacity',(dayG?.5:.25)+(dayG?.45:.5)*ph);map.setPaintProperty('man-glow-wide','line-width',(dayG?22:16)+22*ph);map.setPaintProperty('man-glow-wide','line-blur',dayG?12:18);
+      map.setPaintProperty('man-3d','fill-extrusion-color',ph>.5?'#ffffff':mixHex('#ffffff','#c9f6ff',(.5-ph)*1.6))}catch(e){}}
   if(t-lastCam>500){lastCam=t;updateCams()}
   if(t-lastPoi>1000){lastPoi=t;poiTick()}
   if(t-lastSrc>100){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
@@ -1484,7 +1488,11 @@ map.on('load',async()=>{
   const bR=map.getLayer('rb0')?'rb0':undefined;
   map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
   map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
+  // alone luminoso pulsante attorno alle frecce di svolta (sotto la freccia, sopra la strada)
   map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
+  // alone sopra la freccia, così resta visibile anche di giorno e sopra la linea del percorso
+  map.addLayer({id:'man-glow-wide',type:'line',source:'man',paint:{'line-color':'#2ec5ff','line-width':26,'line-blur':18,'line-opacity':.35}});
+  map.addLayer({id:'man-glow',type:'line',source:'man',paint:{'line-color':'#e9fbff','line-width':8,'line-blur':4,'line-opacity':.7}});
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   map.addLayer({id:'pick-pin',type:'circle',source:'pick',paint:{'circle-radius':11,'circle-color':'#ffb547','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   setMode('sim');
