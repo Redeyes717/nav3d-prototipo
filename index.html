@@ -1362,12 +1362,10 @@ function frame(t){
     let c=veh;
     if(recT<1){recT=Math.min(1,recT+dt/.9);const e=recT*recT*(3-2*recT);c=[recFrom[0]+(veh[0]-recFrom[0])*e,recFrom[1]+(veh[1]-recFrom[1])*e]}
     map.jumpTo({center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
-    // la mappa aggiornerebbe la quota del centro solo al disegno successivo: ad alta velocità la freccia scivolerebbe sotto la barra
-    if(map.terrain&&!map._elevationFreeze){try{map.transform.elevation=map.terrain.getElevationForLngLatZoom(maplibregl.LngLat.convert(c),map.transform.tileZoom)}catch(e){}}
   }
   if(t-lastPad>500){lastPad=t;pad()}
   const sp=map.project(veh), W=$('stage').clientWidth, H=$('stage').clientHeight; // posizione reale sulla strada, rilievo compreso
-  if(!explore){const lim=padTop>=0?(padTop+(H-padTop)/2)+12:H*.75; if(sp.y>lim)sp.y=lim} // sicurezza: mai sotto la barra mentre si guida
+
   const vis=sp.x>-60&&sp.y>-60&&sp.x<W+60&&sp.y<H+60;
   arrow.style.display=vis?'':'none';
   if(vis){const rel=((vh-map.getBearing()+540)%360)-180;
@@ -1399,7 +1397,7 @@ function applyRouteWidth(){
 let padTop=-1;
 function pad(){ // la freccia (centro della camera) sta sempre poco sopra la barra in basso, qualunque sia l'angolo di vista
   const st=$('stage').getBoundingClientRect(), H=st.height, bar=$('bar').getBoundingClientRect();
-  const barTop=bar.height?bar.top-st.top:H, target=Math.min(H*.72,barTop-18-62*aSize);
+  const barTop=bar.height?bar.top-st.top:H, target=Math.min(H*.68,barTop-50-62*aSize); // margine per le piccole oscillazioni sul rilievo
   const top=Math.round(Math.max(0,Math.min(H*.8,2*target-H)));
   if(Math.abs(top-padTop)>1){padTop=top;map.setPadding({top,bottom:0,left:0,right:0})}
 }
