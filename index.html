@@ -1339,10 +1339,12 @@ function renderRes(){
 }
 async function runSearch(q){
   if(sAbort) sAbort.abort(); sAbort=new AbortController();
-  const ref=explore?map.getCenter().toArray():veh, pl=['it','en','de','fr'].includes(lang)?lang:'default';
+  const ref=explore?map.getCenter().toArray():veh, pl=['en','de','fr'].includes(lang)?lang:'default'; // Photon accetta solo queste lingue, le altre danno errore
   const url=`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=${pl}&lat=${ref[1].toFixed(5)}&lon=${ref[0].toFixed(5)}&location_bias_scale=0.4`;
   try{
-    const r=await fetch(url,{signal:sAbort.signal}); if(!r.ok) throw new Error(r.status);
+    let r=await fetch(url,{signal:sAbort.signal});
+    if(!r.ok&&pl!=='default') r=await fetch(url.replace('lang='+pl,'lang=default'),{signal:sAbort.signal}); // riprova senza lingua
+    if(!r.ok) throw new Error(r.status);
     const j=await r.json();
     sItems=(j.features||[]).map(f=>{const[a,b]=sLabel(f.properties);const p=f.geometry.coordinates;return{p,l1:a,l2:b,dd:fmtD(hav(ref,p))}}).filter(x=>x.l1);
     sSel=sItems.length?0:-1; renderRes();
