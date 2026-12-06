@@ -13,12 +13,14 @@
 <link rel="preconnect" href="https://photon.komoot.io" crossorigin>
 <link rel="preconnect" href="https://overpass.private.coffee" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<!-- Futura è già installato su iPhone, iPad e Mac (e in CarPlay); dove manca si usa Jost, un clone libero di Futura -->
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Prototipo grafico navigazione 3D – tema notte. Mappe: OpenFreeMap (OSM), percorso: OSRM demo. */
 :root{--bg:#070b16;--panel:rgba(14,20,38,.86);--ink:#eaf2ff;--mute:#8ea0c4;--route:#38d6ff;--accent:#7cf7c6;--warn:#ffb547}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font-family:inherit}
+html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4 Futura,'Futura PT',Jost,system-ui,sans-serif;overflow:hidden}
 #stage{position:absolute;inset:0;margin:auto;overflow:hidden;background:var(--bg);transition:width .3s,height .3s}
 #stage.carplay{width:800px;height:480px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
 #stage.aa{width:1024px;height:600px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
@@ -35,7 +37,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #compass svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #northb{position:absolute;left:60px;top:10px;width:0;height:0;transform-style:preserve-3d}
 #northb span{position:absolute;left:-11px;top:-22px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
-  font:800 12px/1 Inter,system-ui,sans-serif;color:#1e6fff;background:linear-gradient(180deg,#ffffff,#dfe8f5);border:2px solid #2f86ff;
+  font:800 12px/1 Futura,'Futura PT',Jost,system-ui,sans-serif;color:#1e6fff;background:linear-gradient(180deg,#ffffff,#dfe8f5);border:2px solid #2f86ff;
   box-shadow:0 2px 0 #9fb3cf,0 3px 0 #8aa0bd,0 5px 6px rgba(0,0,0,.35);transform-origin:50% 100%}
 #arrow svg{width:100%;height:100%;overflow:visible}
 .halo{transform-origin:60px 60px;animation:pulse 2.2s ease-out infinite}
@@ -53,7 +55,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #speed{position:absolute;right:14px;top:max(12px,env(safe-area-inset-top));width:96px;height:96px;border-radius:50%!important;border:4px solid var(--ink)!important;display:grid;place-items:center;text-align:center;line-height:1;box-sizing:border-box}
 #speed b{font-size:34px;display:block}#speed span{font-size:12px;color:var(--mute)}
 .sp{flex:1}
-button,select{font:600 14px Inter,system-ui,sans-serif;color:var(--ink);background:#1a2340;border:1px solid #2a3760;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button,select{font:600 14px Futura,'Futura PT',Jost,system-ui,sans-serif;color:var(--ink);background:#1a2340;border:1px solid #2a3760;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
 button:focus-visible,select:focus-visible{outline:2px solid var(--route);outline-offset:2px}
 button.on{background:#0a6fd6;border-color:#1fb8ff}
 #panel{position:absolute;right:12px;bottom:92px;padding:14px;width:250px;max-height:calc(100% - 110px);overflow-y:auto;display:none;gap:10px;flex-direction:column}
@@ -95,7 +97,7 @@ body.day #stage{background:#eceee8}
 /* autovelox: lampeggio come l'alone della freccia, più rapido quando ci si avvicina */
 .cam{position:relative;width:30px;height:30px;pointer-events:none}
 .cam .ci,#camalert .ci{position:absolute;inset:0;border-radius:50%;background:#e0202e;border:3px solid #fff;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.5)}
-.cam .cv{position:absolute;left:50%;top:100%;transform:translate(-50%,3px);min-width:24px;padding:1px 4px;border-radius:12px;background:#fff;border:2.5px solid #e0202e;color:#111;font:800 11px Inter,system-ui,sans-serif;text-align:center}
+.cam .cv{position:absolute;left:50%;top:100%;transform:translate(-50%,3px);min-width:24px;padding:1px 4px;border-radius:12px;background:#fff;border:2.5px solid #e0202e;color:#111;font:800 11px Futura,'Futura PT',Jost,system-ui,sans-serif;text-align:center}
 .cam .ring{position:absolute;inset:-6px;border-radius:50%;border:3px solid #ff3b4e;opacity:0}
 .cam.near .ring{animation:pulse 1.6s ease-out infinite}.cam.near .r2{animation-delay:.8s}
 .cam.close .ring{animation:pulse .7s ease-out infinite}.cam.close .r2{animation-delay:.35s}
@@ -111,7 +113,7 @@ body.day #stage{background:#eceee8}
 @media(max-width:600px){#searchbtn{top:max(12px,env(safe-area-inset-top))}}
 #search{position:absolute;left:50%;transform:translateX(-50%);top:max(12px,env(safe-area-inset-top));width:min(560px,calc(100% - 24px));padding:8px;z-index:5;display:flex;flex-direction:column;max-height:calc(100% - 24px)}
 #search .srow{display:flex;align-items:center;gap:8px;padding:0 4px 0 10px;color:var(--mute)}
-#sq{flex:1;min-width:0;height:48px;border:0;background:transparent;color:var(--ink);font:600 17px Inter,system-ui,sans-serif;outline:none}
+#sq{flex:1;min-width:0;height:48px;border:0;background:transparent;color:var(--ink);font:600 17px Futura,'Futura PT',Jost,system-ui,sans-serif;outline:none}
 #sq::-webkit-search-cancel-button{display:none}
 #sclose{min-height:44px;width:44px;padding:0;background:transparent;border:0;font-size:18px;color:var(--mute)}
 #sres{list-style:none;margin:0;padding:0;overflow-y:auto}
@@ -1722,7 +1724,7 @@ function buildCompass3D(L){
   const gr=g.createLinearGradient(0,0,0,512); gr.addColorStop(0,'#ffffff'); gr.addColorStop(1,'#dfe8f5'); g.fillStyle=gr; g.beginPath(); g.arc(256,256,222,0,7); g.fill();
   g.lineWidth=34; g.strokeStyle='#2f86ff'; g.beginPath(); g.arc(256,256,238,0,7); g.stroke();
   g.save(); g.translate(512,0); g.scale(-1,1); // asse y verso sud: la faccia appare specchiata, quindi la N si disegna al contrario
-  g.fillStyle='#1e6fff'; g.font='800 300px Inter, system-ui, sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('N',256,272); g.restore();
+  g.fillStyle='#1e6fff'; g.font='700 300px Futura, "Futura PT", Jost, system-ui, sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('N',256,272); g.restore();
   const tex=new TH.CanvasTexture(cv); tex.anisotropy=8;
   const coin=new TH.Group();
   const edge=new TH.Mesh(new TH.CylinderGeometry(1,1,.42,64,1,true),new TH.MeshLambertMaterial({color:0x2f86ff,depthTest:false,depthWrite:false,side:TH.DoubleSide}));
