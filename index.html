@@ -1681,8 +1681,8 @@ function roofsFill(c,H,kx,ky){
     for(const [s0,s1,t0,t1] of FR.rects){
       let L=s1-s0,W=t1-t0,a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
       const sc=(s0+s1)/2, tc=(t0+t1)/2, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
-      let z=q.h*bh+(q.dz||0); if(terr){const e=map.queryTerrainElevation([c[0]+cx/kx,c[1]+cy/ky]);z+=e==null?0:e+base}
-      const T=roofTemplate(L,W,pitch); items.push({q,T,cx,cy,z,co:Math.cos(a2),si:Math.sin(a2),pitch}); nR+=T.pos.length; nG+=T.gab.length;
+      const ll=[c[0]+cx/kx,c[1]+cy/ky]; let tz=0; if(terr){const e=map.queryTerrainElevation(ll);tz=e==null?0:e+base}
+      const z=q.h*bh+(q.dz||0)+tz, T=roofTemplate(L,W,pitch); items.push({q,T,cx,cy,z,tz,ll,co:Math.cos(a2),si:Math.sin(a2),pitch}); nR+=T.pos.length; nG+=T.gab.length;
     }
   }
   // 2° passaggio: tutto in array tipizzati già della misura giusta (niente push, niente oggetti temporanei)
@@ -1690,7 +1690,7 @@ function roofsFill(c,H,kx,ky){
   const GP=new Float32Array(nG), GC=new Float32Array(nG);
   let pr=0,pg=0;
   for(const it of items){
-    const {q,T,cx,cy,z,co,si}=it, P=T.pos;
+    const {q,T,cx,cy,z,co,si}=it, P=T.pos; it.r0=pr; it.g0=pg; it.w0=WP.length;
     const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall), WCOL=[wc.r,wc.g,wc.b];
     const dirW=(lx,ly)=>[lx*co-ly*si,-(lx*si+ly*co)];
     const FX=[facade(WCOL,...dirW(1,0)),facade(WCOL,...dirW(-1,0)),facade(WCOL,...dirW(0,1)),facade(WCOL,...dirW(0,-1))]; FX.push(FX[2].map((v,k)=>(v+FX[3][k])/2));
@@ -1704,6 +1704,7 @@ function roofsFill(c,H,kx,ky){
     }
     const G=T.gab; // timpani: colore esatto della facciata su cui poggiano
     for(let j=0;j<G.length;j+=3){const x=G[j],y=G[j+1],cc=FX[T.gside[(j/9)|0]];GP[pg]=cx+x*co-y*si;GP[pg+1]=-(cy+x*si+y*co);GP[pg+2]=G[j+2]+z;GC[pg]=cc[0];GC[pg+1]=cc[1];GC[pg+2]=cc[2];pg+=3}
+    it.r1=pr; it.g1=pg;
     if(q.hr>.45&&T.L>5){ // comignolo
       const ch=[.62,.47,.38], bx=cx+T.L*.22*co, by=cy+T.L*.22*si, z0=z+T.W*.18*Math.tan(it.pitch*Math.PI/180), sx=.33,sz=2.1;
       const V=(x,y,zz)=>[bx+x*co-y*si,-(by+x*si+y*co),zz], p=[V(-sx,-sx,z0),V(sx,-sx,z0),V(sx,sx,z0),V(-sx,sx,z0),V(-sx,-sx,z0+sz),V(sx,-sx,z0+sz),V(sx,sx,z0+sz),V(-sx,sx,z0+sz)];
@@ -1711,9 +1712,27 @@ function roofsFill(c,H,kx,ky){
     }
   }
   const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(P,3));g.setAttribute('color',new TH.BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.BufferAttribute(U,2));const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
-  mk(RP,RC,null,RF.roofMat); if(GP.length) mk(GP,GC,null,RF.wallMat); if(WP.length) mk(new Float32Array(WP),new Float32Array(WC),null,RF.wallMat);
+  for(let i=0;i<items.length;i++) items[i].w1=i+1<items.length?items[i+1].w0:WP.length;
+  mk(RP,RC,null,RF.roofMat); RF.gRoof=RF.meshes[RF.meshes.length-1].geometry;
+  RF.gGab=null; if(GP.length){mk(GP,GC,null,RF.wallMat);RF.gGab=RF.meshes[RF.meshes.length-1].geometry}
+  RF.gCh=null; if(WP.length){mk(new Float32Array(WP),new Float32Array(WC),null,RF.wallMat);RF.gCh=RF.meshes[RF.meshes.length-1].geometry}
+  RF.items=items; RF.terr=terr;
   roofTheme(); map.triggerRepaint();
 }
+// la quota del terreno sotto ogni casa cambia quando arrivano tessere del rilievo più dettagliate (soprattutto lontano):
+// i muri della mappa si aggiornano da soli, i tetti li ricalcoliamo qui, così restano sempre appoggiati sulle pareti
+function roofsReZ(){
+  if(!RF.items||!RF.items.length||!map.getTerrain()) return; const base=map.transform.elevation||0; let ch=false;
+  const R=RF.gRoof&&RF.gRoof.attributes.position.array, G=RF.gGab&&RF.gGab.attributes.position.array, W=RF.gCh&&RF.gCh.attributes.position.array;
+  for(const it of RF.items){ const e=map.queryTerrainElevation(it.ll); if(e==null) continue; const nt=e+base, d=nt-it.tz; if(Math.abs(d)<.1) continue;
+    it.tz=nt; ch=true;
+    if(R) for(let i=it.r0+2;i<it.r1;i+=3) R[i]+=d;
+    if(G) for(let i=it.g0+2;i<it.g1;i+=3) G[i]+=d;
+    if(W) for(let i=it.w0+2;i<it.w1;i+=3) W[i]+=d;
+  }
+  if(ch){for(const g of[RF.gRoof,RF.gGab,RF.gCh]) if(g) g.attributes.position.needsUpdate=true; map.triggerRepaint()}
+}
+setInterval(()=>{try{roofsReZ()}catch(e){}},700);
 function renderRoofs(L,matrix){
   if(!RF.ready||!RF.origin||!RF.meshes.length) return;
   const TH=THREE, mc=maplibregl.MercatorCoordinate.fromLngLat(RF.origin,0), s=mc.meterInMercatorCoordinateUnits();
