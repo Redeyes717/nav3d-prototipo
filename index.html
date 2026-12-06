@@ -862,7 +862,7 @@ function buildRounded(){
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4&&!isHouse;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
-      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
+      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,ci,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
       else { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
@@ -1523,12 +1523,11 @@ function roofRound(L,W,z0,pitchDeg){
 }
 // ---------- tetti a due falde con coppi per le case (Three.js, superfici inclinate vere) ----------
 const RF={ready:false,origin:null,meshes:[]};
-const NIGHT_ROOF='#4d6290', NIGHT_ROOF_K=0xc4cce0; // colore dei tetti a falde di notte
 function buildRoofScene(){
   const TH=THREE; RF.scene=new TH.Scene();
   RF.hemi=new TH.HemisphereLight(0xffffff,0x8a8f80,.8); RF.hemi.position.set(0,0,1); RF.scene.add(RF.hemi);
   RF.sun=new TH.DirectionalLight(0xffffff,.8); RF.sun.position.set(-.5,.7,1); RF.scene.add(RF.sun);
-  RF.texDay=tileTexture(TH,'#ecd0bf','coppi'); RF.texNight=tileTexture(TH,NIGHT_ROOF,'coppi'); // di notte coppi in blu pastello
+  RF.texDay=tileTexture(TH,'#ecd0bf','coppi'); RF.texNight=tileTexture(TH,'#ffffff','coppi'); // di notte trama neutra: il colore viene dai muri // di notte coppi in blu pastello
   RF.roofMat=new TH.MeshBasicMaterial({map:RF.texDay,vertexColors:true,side:TH.DoubleSide}); // senza luci: niente riflessi bianchi, solo pastello uniforme
   RF.wallMat=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide}); // timpani e comignoli: tinta come i muri, senza luci
   RF.ready=true;
@@ -1536,7 +1535,8 @@ function buildRoofScene(){
 function roofTheme(){
   if(!RF.ready) return; const day=C===THEMES.day;
   if(RF.roofMat.map!==(day?RF.texDay:RF.texNight)){RF.roofMat.map=day?RF.texDay:RF.texNight;RF.roofMat.needsUpdate=true}
-  RF.roofMat.color.set(day?0xffffff:NIGHT_ROOF_K); RF.wallMat.color.set(day?0xdcdcdc:0xff9ab8);
+  if(day) RF.roofMat.color.set(0xffffff); else RF.roofMat.color.setRGB(1.1,1.6,1.4); // di notte stessa resa delle facciate
+  if(RF.last&&RF.fillDay!==day){roofsFill(...RF.last);return} if(day) RF.wallMat.color.set(0xdcdcdc); else RF.wallMat.color.setRGB(1.1,1.6,1.4);
   RF.hemi.intensity=day?1.15:.7; RF.sun.intensity=day?.55+.5*Math.min(1,Math.max(0,SUN.alt)/40):.2; // anche con sole basso i coppi restano arancioni
   if(day&&SUN.alt>0){const a=SUN.az*Math.PI/180,e=SUN.alt*Math.PI/180;RF.sun.position.set(Math.sin(a)*Math.cos(e),-Math.cos(a)*Math.cos(e),Math.sin(e))}
 }
@@ -1571,7 +1571,7 @@ function roofRects(r,u,v){
   return out;
 }
 function roofsFill(c,H,kx,ky){
-  if(!RF.ready) return; const TH=THREE;
+  if(!RF.ready) return; const TH=THREE; RF.last=[c,H,kx,ky]; const day=C===THEMES.day; RF.fillDay=day;
   for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];
   RF.origin=c; if(!H.length){map.triggerRepaint();return}
   const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
@@ -1592,7 +1592,8 @@ function roofsFill(c,H,kx,ky){
     const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
     let z=q.h*bh+(q.dz||0); if(terr){const e=map.queryTerrainElevation([c[0]+cx/kx,c[1]+cy/ky]);z+=e==null?0:e+base}
     const pitch=26+8*q.hr, rg=roofRound(L,W,z,pitch), co=Math.cos(a2), si=Math.sin(a2);
-    const T=ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length];
+    const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall); const WCOL=[wc.r,wc.g,wc.b];
+    const T=day?ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length]:WCOL; // di notte il tetto ha lo stesso colore dei muri della casa
     for(let i=0;i<rg.pos.length;i+=3){const x=rg.pos[i],y=rg.pos[i+1],k=rg.col[i];RP.push(cx+x*co-y*si,-(cy+x*si+y*co),rg.pos[i+2]);RC.push(T[0]*k,T[1]*k,T[2]*k)}
     for(let i=RC.length-rg.pos.length;i<RC.length;i+=9){ // ombreggiatura dolce per faccia (88–100%), sempre dello stesso pastello
       const a=i,P=RP; const ux=P[a+3]-P[a],uy=P[a+4]-P[a+1],uz=P[a+5]-P[a+2],vx=P[a+6]-P[a],vy=P[a+7]-P[a+1],vz=P[a+8]-P[a+2];
@@ -1600,7 +1601,6 @@ function roofsFill(c,H,kx,ky){
       const f=.88+.12*nz; for(let k=0;k<9;k++){RC[a+k]=Math.min(1,T[k%3]*f)}
     }
     RU.push(...rg.uv);
-    const wc=new TH.Color(q.wall); const WCOL=[wc.r,wc.g,wc.b];
     for(const tri of rg.gables) for(const p of tri){WP.push(cx+p[0]*co-p[1]*si,-(cy+p[0]*si+p[1]*co),p[2]);WC.push(...WCOL)}
     if(q.hr>.45&&L>5){const ch=[.62,.47,.38];box(cx+L*.22*co,cy+L*.22*si,z+W*.18*Math.tan(pitch*Math.PI/180),.33,.33,2.1,a2,ch)} // comignolo
   }}
