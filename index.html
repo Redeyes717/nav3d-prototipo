@@ -880,7 +880,7 @@ function recenter(){
 
 // ---------- autovelox da OpenStreetMap (Overpass API), avviso solo visivo ----------
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-const CELL=.25; let lastPoi=0, cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
+const CELL=.25; let lastPad=0, lastPoi=0, cams=new Map(), camCells=new Set(), camMk=new Map(), camsOn=true, lastCam=0, camLoading=false;
 function loadCams(p){loadPois(p)} // autovelox scaricati nella stessa richiesta dei servizi
 function camEl(c){
   const el=document.createElement('div'); el.className='cam';
@@ -1363,7 +1363,8 @@ function frame(t){
     if(recT<1){recT=Math.min(1,recT+dt/.9);const e=recT*recT*(3-2*recT);c=[recFrom[0]+(veh[0]-recFrom[0])*e,recFrom[1]+(veh[1]-recFrom[1])*e]}
     map.jumpTo({center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
   }
-  const sp=map.project(veh), W=$('stage').clientWidth, H=$('stage').clientHeight;
+  if(t-lastPad>500){lastPad=t;pad()}
+  const sp=explore||recT<1?map.project(veh):map.transform.centerPoint, W=$('stage').clientWidth, H=$('stage').clientHeight; // in guida la freccia sta sul centro della camera
   const vis=sp.x>-60&&sp.y>-60&&sp.x<W+60&&sp.y<H+60;
   arrow.style.display=vis?'':'none';
   if(vis){const rel=((vh-map.getBearing()+540)%360)-180;
@@ -1392,7 +1393,13 @@ function applyRouteWidth(){
   $('rwv').textContent=rwPx+' px';
   clearTimeout(arrT); arrT=setTimeout(()=>{if(route)buildArrows()},150); // frecce di svolta ricalcolate a fine trascinamento
 }
-function pad(){const H=$('stage').clientHeight;map.setPadding({top:H*.42,bottom:0,left:0,right:0})}
+let padTop=-1;
+function pad(){ // la freccia (centro della camera) sta sempre poco sopra la barra in basso, qualunque sia l'angolo di vista
+  const st=$('stage').getBoundingClientRect(), H=st.height, bar=$('bar').getBoundingClientRect();
+  const barTop=bar.height?bar.top-st.top:H, target=Math.min(H*.72,barTop-18-62*aSize);
+  const top=Math.round(Math.max(0,Math.min(H*.8,2*target-H)));
+  if(Math.abs(top-padTop)>1){padTop=top;map.setPadding({top,bottom:0,left:0,right:0})}
+}
 
 map.on('load',async()=>{
   nightify(); pad(); setupOverture();
