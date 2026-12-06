@@ -844,7 +844,7 @@ function buildRounded(){
       // casa con tetto a falde? piccola pianta, al massimo 4 piani, ~85% dei casi (distribuite qua e là)
       let rawA=0; for(let i=0;i<poly[0].length-1;i++){const a=poly[0][i],b=poly[0][i+1];rawA+=((a[0]-o[0])*kx)*((b[1]-o[1])*ky)-((b[0]-o[0])*kx)*((a[1]-o[1])*ky)} rawA=Math.abs(rawA)/2;
       const PP=f.properties, rH=src==='ovt'?(PP.height||(PP.num_floors?PP.num_floors*FLOOR:0)):(PP.render_height>5.5?PP.render_height:0);
-      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&poly.length===1&&rectness(poly[0],o,kx,ky,rawA)>.86&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
+      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&poly.length===1&&!!footRects(poly[0].map(p=>[(p[0]-o[0])*kx,(p[1]-o[1])*ky]))&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
       const outer=roundRing(poly[0],isHouse?.5:3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       if(poiCand.length&&poiInside(outer,o,kx,ky,area,poiCand.filter(q=>Math.abs(q.p[0]-o[0])*kx<150&&Math.abs(q.p[1]-o[1])*ky<150))) continue; // sostituito dal modello 3D
@@ -1555,6 +1555,32 @@ function rectness(ring,o,kx,ky,A){
     best=Math.min(best,(s1-s0)*(t1-t0))}
   return best<1e17?A/best:0;
 }
+// rettangoli del tetto a falde per una pianta (metri): pianta rettangolare → 1 tetto; pianta a L → 2 tetti che si incrociano
+// (ognuno copre un'ala per intero, così l'unione copre esattamente la casa). Altre forme → null (tetto piatto).
+function footRects(P){
+  let best=1e18,ang=0;
+  for(let i=0;i<P.length-1;i++){const dx=P[i+1][0]-P[i][0],dy=P[i+1][1]-P[i][1]; if(Math.hypot(dx,dy)<1) continue; const A=Math.atan2(dy,dx),cu=Math.cos(A),su=Math.sin(A);
+    let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of P){const x=p[0]*cu+p[1]*su,y=-p[0]*su+p[1]*cu;s0=Math.min(s0,x);s1=Math.max(s1,x);t0=Math.min(t0,y);t1=Math.max(t1,y)}
+    const ar=(s1-s0)*(t1-t0); if(ar<best){best=ar;ang=A}}
+  const cu=Math.cos(ang),su=Math.sin(ang), Q=P.map(p=>[p[0]*cu+p[1]*su,-p[0]*su+p[1]*cu]);
+  let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9,A=0; for(const q of Q){s0=Math.min(s0,q[0]);s1=Math.max(s1,q[0]);t0=Math.min(t0,q[1]);t1=Math.max(t1,q[1])}
+  for(let i=0;i<Q.length-1;i++)A+=Q[i][0]*Q[i+1][1]-Q[i+1][0]*Q[i][1]; A=Math.abs(A)/2;
+  const BA=(s1-s0)*(t1-t0), rr=A/BA, g=.12, W=(a)=>[a[0]-g,a[1]+g,a[2]-g,a[3]+g];
+  if(s1-s0<2.4||t1-t0<2.4) return null;
+  if(rr>.86) return {ang,rects:[W([s0,s1,t0,t1])]};
+  if(rr<.45) return null;
+  const inP=(x,y)=>{let k=false;for(let i=0,j=Q.length-1;i<Q.length;j=i++){const a=Q[i],b=Q[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
+  const N=40, gx=(s1-s0)/N, gy=(t1-t0)/N, emp=new Uint8Array(N*N); let ne=0,i0=N,i1=-1,j0=N,j1=-1;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++) if(!inP(s0+(i+.5)*gx,t0+(j+.5)*gy)){emp[j*N+i]=1;ne++;i0=Math.min(i0,i);i1=Math.max(i1,i);j0=Math.min(j0,j);j1=Math.max(j1,j)}
+  if(!ne||!((i0===0||i1===N-1)&&(j0===0||j1===N-1))) return null; // il vuoto deve stare in un angolo
+  let inside=0; for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++) inside+=emp[j*N+i];
+  const box=(i1-i0+1)*(j1-j0+1); if(inside/box<.85||(ne-inside)>N*N*.03) return null; // un solo rientro rettangolare = pianta a L
+  const ns0=s0+i0*gx, ns1=s0+(i1+1)*gx, nt0=t0+j0*gy, nt1=t0+(j1+1)*gy;
+  const R1=j1===N-1?[s0,s1,t0,nt0]:[s0,s1,nt1,t1];  // ala intera lungo s
+  const R2=i1===N-1?[s0,ns0,t0,t1]:[ns1,s1,t0,t1];  // ala intera lungo t
+  for(const R of[R1,R2]) if(R[1]-R[0]<2.4||R[3]-R[2]<2.4) return null;
+  return {ang,rects:[W(R1),W(R2)]};
+}
 function roofRects(r,u,v){
   // pianta quasi rettangolare: il tetto copre tutta la casa, con 12 cm di gronda (mai più piccolo dei muri)
   let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of r){const a=p[0]*u[0]+p[1]*u[1],b=p[0]*v[0]+p[1]*v[1];s0=Math.min(s0,a);s1=Math.max(s1,a);t0=Math.min(t0,b);t1=Math.max(t1,b)}
@@ -1611,11 +1637,9 @@ function roofsFill(c,H,kx,ky){
   for(const q of H){
     // rettangolo orientato sul lato più lungo della pianta
     const r=q.ring, n=r.length-1; let best=0,ang=0;
-    best=1e18; for(let i=0;i<n;i++){const a=r[i],b=r[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(l<1) continue; const A=Math.atan2(b[1]-a[1],b[0]-a[0]),cu=Math.cos(A),su=Math.sin(A);
-      let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of r){const x=p[0]*cu+p[1]*su,y=-p[0]*su+p[1]*cu;s0=Math.min(s0,x);s1=Math.max(s1,x);t0=Math.min(t0,y);t1=Math.max(t1,y)}
-      const ar=(s1-s0)*(t1-t0); if(ar<best){best=ar;ang=A}} // orientamento del rettangolo più stretto attorno alla pianta
+    const FR=footRects(r); if(!FR) continue; ang=FR.ang; // orientamento e rettangoli (1 per casa rettangolare, 2 per casa a L)
     const u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]];
-    for(const rect of roofRects(r,u,v)){
+    for(const rect of FR.rects){
     let [s0,s1,t0,t1]=rect;
     let L=s1-s0,W=t1-t0, sc=(s0+s1)/2, tc=(t0+t1)/2, a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
     const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
