@@ -1364,7 +1364,7 @@ function frame(t){
     map.jumpTo({center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
   }
   if(t-lastPad>500){lastPad=t;pad()}
-  const sp=explore||recT<1?map.project(veh):map.transform.centerPoint, W=$('stage').clientWidth, H=$('stage').clientHeight; // in guida la freccia sta sul centro della camera
+  const sp=map.project(veh), W=$('stage').clientWidth, H=$('stage').clientHeight; // posizione reale sulla strada, rilievo compreso
   const vis=sp.x>-60&&sp.y>-60&&sp.x<W+60&&sp.y<H+60;
   arrow.style.display=vis?'':'none';
   if(vis){const rel=((vh-map.getBearing()+540)%360)-180;
@@ -1374,7 +1374,7 @@ function frame(t){
   try{updateSky(dt)}catch(e){}
   if(t-lastCam>500){lastCam=t;updateCams()}
   if(t-lastPoi>1000){lastPoi=t;poiTick()}
-  if(t-lastSrc>200){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
+  if(t-lastSrc>100){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
   requestAnimationFrame(frame);
 }
 // larghezza striscia percorso: fattore dello slider, minimo 1 px
