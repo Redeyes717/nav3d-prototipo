@@ -994,7 +994,20 @@ function prefetchAhead(){
   let k=0; const next=()=>{if(k<jobs.length){fetch(jobs[k++],{mode:'cors',priority:'low'}).catch(()=>{}).finally(next)}};
   for(let n=0;n<4;n++) next(); // 4 richieste in parallelo, a bassa priorità rispetto a quelle visibili
 }
+// ---------- camera di guida registrata: salvata all'apertura e alla scelta della destinazione,
+// ripristinata esattamente dopo ogni svolta o rotatoria (dove la camera si abbassa e si allontana da sola) ----------
+let camSnap=null, inMan=false, manEnd=0;
+function saveCam(){camSnap={pitch,zoom,fov:+$('fov').value,bh,aSize}}
+function restoreCam(){
+  if(!camSnap) return; const s=camSnap;
+  pitch=camPitch=s.pitch; zoom=camZoom=s.zoom; $('pitch').value=s.pitch; $('zoom').value=s.zoom;
+  try{$('zoom').dispatchEvent(new Event('input'))}catch(e){}
+  if(Math.abs(map.transform.fov-s.fov)>.05){$('fov').value=s.fov;$('fovv').textContent=s.fov+'°';setFov(s.fov)}
+  if(Math.abs(bh-s.bh)>.001) setBh(s.bh);
+  padCorr=0; padTop=-1; pad(); // la freccia torna esattamente alla sua quota fissa sopra i pulsanti
+}
 function setRoute(r){
+  saveCam(); inMan=false; manEnd=0; // registra la camera di guida scelta prima della partenza
   route=r.coords; steps=r.steps; avgMs=r.ms; cum=[0];
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
   total=cum[cum.length-1]; d=0; arrived=false; camBear=brg(route[0],ptAt(25));
@@ -1782,6 +1795,11 @@ function frame(t){
   if(!explore){
     camBear=lerpAng(camBear,vh,1-Math.exp(-dt*2.5));
     const f=autoCam&&route&&!arrived?manFactor():0, k=1-Math.exp(-dt*2.2);
+    if(f>0){inMan=true;manEnd=0}
+    else if(inMan){ // manovra finita: appena la camera è rientrata (o dopo 2 s) ricarico esattamente i valori registrati
+      if(!manEnd) manEnd=t;
+      if(camSnap&&((Math.abs(camPitch-camSnap.pitch)<.4&&Math.abs(camZoom-camSnap.zoom)<.02)||t-manEnd>2000)){inMan=false;manEnd=0;restoreCam()}
+    }
     camPitch+=(pitch+(Math.min(pitch,MAN_PITCH)-pitch)*f-camPitch)*k;
     camZoom+=(zoom-MAN_ZOOM_OUT*f-camZoom)*k;
     let c=veh;
@@ -1852,7 +1870,7 @@ function pad(){ // la freccia (centro della camera) sta sempre poco sopra la bar
 }
 
 map.on('load',async()=>{
-  nightify(); setFov(42); pad(); setupOverture();
+  nightify(); setFov(42); pad(); saveCam(); setupOverture();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
   map.addSource('pick',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -2009,13 +2027,13 @@ function setFov(v){ // la mappa limita l'angolo a 60°: oltre lo impostiamo dire
   const tr=map.transform; if(v<=60){tr.fov=v}else{tr._fov=v/180*Math.PI;tr._unmodified=false;tr._calcMatrices()}
   map.triggerRepaint();
 }
-$('fov').oninput=e=>{const v=+e.target.value;$('fovv').textContent=v+'°';try{setFov(v)}catch(err){}}; // campo visivo verticale della camera: più largo = prospettiva più accentuata
-$('pitch').oninput=e=>pitch=+e.target.value;
-$('zoom').oninput=e=>zoom=+e.target.value;
+$('fov').oninput=e=>{const v=+e.target.value;$('fovv').textContent=v+'°';try{setFov(v)}catch(err){};if(!inMan)saveCam()}; // campo visivo verticale della camera: più largo = prospettiva più accentuata
+$('pitch').oninput=e=>{pitch=+e.target.value;if(!inMan)saveCam()};
+$('zoom').oninput=e=>{zoom=+e.target.value;if(!inMan&&e.isTrusted)saveCam()};
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
 function setBh(v){bh=+v;scheduleBuild(400);$('bh').value=bh;$('hsl').value=bh;$('hsv').textContent='×'+nf1.format(bh);for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees|lm)/.test(l.id))styleExt(l.id)}
-$('bh').oninput=e=>setBh(e.target.value);
-$('hsl').oninput=e=>setBh(e.target.value);
+$('bh').oninput=e=>{setBh(e.target.value);if(!inMan)saveCam()};
+$('hsl').oninput=e=>{setBh(e.target.value);if(!inMan)saveCam()};
 $('exag').oninput=e=>{exag=+e.target.value;applyTerrain();scheduleBuild(300)};
 $('terr').onclick=()=>{terrOn=!terrOn;setToggle('terr',terrOn);applyTerrain()};
 $('arrows').onclick=()=>{arrowsOn=!arrowsOn;setToggle('arrows',arrowsOn);applyArrows()};
