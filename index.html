@@ -103,6 +103,8 @@ body.day #stage{background:#eceee8}
 #sres span{display:block;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sres .dd{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
 #sres li.note{cursor:default;color:var(--mute);justify-content:center}
+#sres li.hdr{cursor:default;padding:6px 10px 4px;border-top:0;font-size:12px;font-weight:700;color:var(--mute)}
+#sres li.hdr:hover{background:none}
 body.day #sres .ic{background:#eef2fa;color:#1484ff}
 #panel label .val{color:var(--ink);font-weight:700;margin-left:6px}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
@@ -1217,12 +1219,12 @@ function poiTick(){
 }
 
 // ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
-Object.assign(I18N.it,{shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
-Object.assign(I18N.en,{shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
-Object.assign(I18N.fr,{shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
-Object.assign(I18N.de,{shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
-Object.assign(I18N.es,{shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
-Object.assign(I18N.pt,{shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+Object.assign(I18N.it,{recent_h:'Destinazioni recenti',recent_none:'Nessuna destinazione recente: cerca un indirizzo',shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{recent_h:'Recent destinations',recent_none:'No recent destinations: search for an address',shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{recent_h:'Destinations récentes',recent_none:'Aucune destination récente : recherchez une adresse',shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{recent_h:'Letzte Ziele',recent_none:'Keine letzten Ziele: Adresse suchen',shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -1600,7 +1602,32 @@ map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('
 // ---------- ricerca indirizzo con risultati mentre si digita (Photon, dati OpenStreetMap) ----------
 let sAbort=null, sTimer=0, sItems=[], sSel=-1;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function openSearch(){$('search').hidden=false;$('searchbtn').hidden=true;$('sq').value='';$('sres').innerHTML='';sItems=[];setTimeout(()=>$('sq').focus(),30)}
+// ---------- destinazioni recenti (salvate in questo browser) ----------
+let pendingLabel=null;
+function loadRecent(){try{return JSON.parse(localStorage.getItem('nav3d-recent')||'[]')}catch(e){return[]}}
+function saveRecent(p,l1,l2){
+  let r=loadRecent().filter(x=>hav(x.p,p)>60); // niente doppioni entro 60 m
+  r.unshift({p,l1:l1||'',l2:l2||'',t:Date.now()}); r=r.slice(0,10);
+  try{localStorage.setItem('nav3d-recent',JSON.stringify(r))}catch(e){}
+  return r;
+}
+async function nameFor(p){ // nome del luogo per una destinazione scelta toccando la mappa
+  try{const r=await fetch(`https://photon.komoot.io/reverse?lat=${p[1].toFixed(6)}&lon=${p[0].toFixed(6)}&limit=1`);const j=await r.json();const f=(j.features||[])[0];if(f){const[a,b]=sLabel(f.properties);return[a,b]}}catch(e){}
+  return [p[1].toFixed(5)+', '+p[0].toFixed(5),''];
+}
+async function rememberDest(p){
+  let l=pendingLabel; pendingLabel=null;
+  if(!l||!l[0]) l=await nameFor(p);
+  saveRecent(p,l[0],l[1]);
+}
+function showRecent(){
+  const ref=gps?gps.p:veh, r=loadRecent();
+  sItems=r.map(x=>({p:x.p,l1:x.l1,l2:x.l2,dd:fmtD(hav(ref,x.p)),recent:true})); sSel=-1;
+  const ul=$('sres');
+  if(!sItems.length){ul.innerHTML=`<li class="note">${esc(t('recent_none'))}</li>`;return}
+  renderRes(); ul.insertAdjacentHTML('afterbegin',`<li class="hdr">${esc(t('recent_h'))}</li>`);
+}
+function openSearch(){$('search').hidden=false;$('searchbtn').hidden=true;$('sq').value='';showRecent();setTimeout(()=>$('sq').focus(),30)}
 function closeSearch(){$('search').hidden=true;$('searchbtn').hidden=false;if(sAbort)sAbort.abort();$('sq').blur()}
 function sLabel(P){
   const line1=P.name||[P.street,P.housenumber].filter(Boolean).join(' ')||P.city||'';
@@ -1610,7 +1637,8 @@ function sLabel(P){
 }
 function renderRes(){
   const ul=$('sres');
-  ul.innerHTML=sItems.map((it,i)=>`<li role="option" data-i="${i}" class="${i===sSel?'on':''}"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="10" r="2.5" fill="currentColor"/></svg></span><div style="min-width:0"><b>${esc(it.l1)}</b><span>${esc(it.l2)}</span></div><span class="dd">${esc(it.dd)}</span></li>`).join('');
+  const PIN='<path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="10" r="2.5" fill="currentColor"/>', CLOCK='<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
+  ul.innerHTML=sItems.map((it,i)=>`<li role="option" data-i="${i}" class="${i===sSel?'on':''}"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">${it.recent?CLOCK:PIN}</svg></span><div style="min-width:0"><b>${esc(it.l1)}</b><span>${esc(it.l2)}</span></div><span class="dd">${esc(it.dd)}</span></li>`).join('');
 }
 async function runSearch(q){
   if(sAbort) sAbort.abort(); sAbort=new AbortController();
@@ -1630,7 +1658,7 @@ async function runSearch(q){
 }
 function pickResult(i){
   const it=sItems[i]; if(!it) return; closeSearch();
-  pending=it.p;
+  pending=it.p; pendingLabel=[it.l1,it.l2];
   map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
   $('pkd').textContent=it.l1+' · '+t('pick_dist',{d:fmtD(hav(veh,pending))});
   $('pick').hidden=false;
@@ -1640,7 +1668,7 @@ function pickResult(i){
 }
 $('searchbtn').onclick=openSearch;
 $('sclose').onclick=closeSearch;
-$('sq').oninput=e=>{const q=e.target.value.trim();clearTimeout(sTimer);if(q.length<2){$('sres').innerHTML='';sItems=[];return}sTimer=setTimeout(()=>runSearch(q),220)};
+$('sq').oninput=e=>{const q=e.target.value.trim();clearTimeout(sTimer);if(q.length<2){if(sAbort)sAbort.abort();showRecent();return}sTimer=setTimeout(()=>runSearch(q),220)};
 $('sq').onkeydown=e=>{
   if(e.key==='Escape'){closeSearch();return}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!sItems.length)return;sSel=(sSel+(e.key==='ArrowDown'?1:-1)+sItems.length)%sItems.length;renderRes();return}
@@ -1649,13 +1677,13 @@ $('sq').onkeydown=e=>{
 $('sres').onclick=e=>{const li=e.target.closest('li[data-i]');if(li)pickResult(+li.dataset.i)};
 
 map.on('click',e=>{ // scelta destinazione con conferma
-  pending=[e.lngLat.lng,e.lngLat.lat];
+  pending=[e.lngLat.lng,e.lngLat.lat]; pendingLabel=null;
   map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
   $('pkd').textContent=t('pick_dist',{d:fmtD(hav(veh,pending))});
   $('pick').hidden=false;
 });
 $('pkgo').onclick=async()=>{
-  if(!pending) return; dest=pending; pending=null; $('pick').hidden=true;
+  if(!pending) return; dest=pending; pending=null; $('pick').hidden=true; rememberDest(dest);
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
   msg(t('calc_route'),1500);
   const from=mode==='gps'&&gps?gps.p:veh;
@@ -1664,7 +1692,7 @@ $('pkgo').onclick=async()=>{
   explore=true; recenter();
 };
 $('pksim').onclick=async()=>{
-  if(!pending) return; dest=pending; pending=null; $('pick').hidden=true;
+  if(!pending) return; dest=pending; pending=null; $('pick').hidden=true; rememberDest(dest);
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
   msg(t('calc_route'),1500);
   setRoute(await getRoute(mode==='gps'&&gps?gps.p:veh,dest)); startSim();
