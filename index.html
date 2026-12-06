@@ -45,7 +45,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #turn .ic{flex:none;width:58px;height:58px;border-radius:14px;background:linear-gradient(160deg,#1fb8ff,#0a6fd6);display:grid;place-items:center}
 #turn .d{font-size:28px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
 #turn .s{color:var(--mute);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap}
+#bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:0;flex-wrap:wrap;pointer-events:none}#bar>*{pointer-events:auto}#bar .sp{pointer-events:none}
 .kv{display:flex;flex-direction:column;padding:0 10px;min-width:64px}
 .kv b{font-size:22px;font-weight:800;white-space:nowrap}.kv span{font-size:12px;color:var(--mute)}
 .kv.eta b{color:var(--accent)}
@@ -63,6 +63,21 @@ input[type=range]{width:100%;accent-color:var(--route)}
 #hs span{font-size:13px;font-weight:800;white-space:nowrap}
 #hsl{writing-mode:vertical-lr;direction:rtl;width:44px;height:150px;margin:0}
 @media(max-height:520px){#hs{display:none}} /* schermi bassi (CarPlay, telefono orizzontale): lo slider resta nel pannello Grafica */
+/* liquid glass: vetro trasparente con riflesso, bordo luminoso e sfocatura di ciò che sta dietro */
+.glass{--gl:rgba(255,255,255,.10);--gb:rgba(255,255,255,.28);background:linear-gradient(155deg,rgba(255,255,255,.22) 0%,var(--gl) 38%,rgba(255,255,255,.04) 100%);
+  backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);border:1px solid var(--gb);border-radius:18px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.22)}
+.glass b,.glass .d{text-shadow:0 1px 2px rgba(0,0,0,.35)}
+#bar button{background:linear-gradient(155deg,rgba(255,255,255,.22),rgba(255,255,255,.07));backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);
+  border:1px solid rgba(255,255,255,.28);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px rgba(0,0,0,.22);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+#bar button.on{background:linear-gradient(155deg,rgba(80,170,255,.6),rgba(10,111,214,.45));border-color:rgba(140,200,255,.6)}
+#stats{display:flex;align-items:center;padding:8px 6px}
+body.day .glass{--gl:rgba(255,255,255,.30);--gb:rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 24px rgba(20,30,60,.16)}
+body.day .glass b,body.day .glass .d{text-shadow:0 1px 1px rgba(255,255,255,.7)}
+body.day .kv.eta b{color:#0f9e6e}
+.maplibregl-ctrl-bottom-right{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)!important}
+body.day #bar button{background:linear-gradient(155deg,rgba(255,255,255,.55),rgba(255,255,255,.25));border-color:rgba(255,255,255,.75);color:#0e1830;text-shadow:0 1px 1px rgba(255,255,255,.7);box-shadow:inset 0 1px 0 #fff,0 6px 18px rgba(20,30,60,.14)}
+body.day #bar button.on{background:linear-gradient(155deg,rgba(60,150,255,.8),rgba(20,132,255,.6));color:#fff;text-shadow:none}
 body.day{--panel:rgba(255,255,255,.9);--ink:#0e1830;--mute:#56647f}
 body.day button,body.day select{background:#eef2fa;border-color:#cdd6ea;color:#0e1830}
 body.day button.on{background:#1484ff;border-color:#1484ff;color:#fff}
@@ -138,7 +153,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
       <path d="M60 18 L60 74 L32 88 Z" fill="#000" opacity=".12"/>
     </svg>
   </div>
-  <div id="turn" class="card"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname" data-i18n="calc_route">Calcolo percorso…</div></div></div>
+  <div id="turn" class="card glass"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname" data-i18n="calc_route">Calcolo percorso…</div></div></div>
   <div id="speed" class="card"><div><b id="kmh">0</b><span>km/h</span></div></div>
   <button id="searchbtn" class="card" data-i18n-aria="search_btn"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   <div id="search" class="card" hidden role="dialog">
@@ -149,10 +164,10 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
   </div>
   <div id="camalert" class="card" hidden><span class="ci"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2" fill="#fff"/><path d="M17 10l4-2v8l-4-2z" fill="#fff"/><circle cx="10" cy="12" r="2.6" fill="#e0202e"/></svg></span><div><b data-i18n="cam_alert">Autovelox</b> <span id="cama-v"></span><div id="cama-d"></div></div></div>
   <div id="hint" class="card" data-i18n="hint">Pizzica e trascina la mappa, poi tocca il punto di arrivo</div>
-  <div id="bar" class="card">
-    <div class="kv eta"><b id="eta">--:--</b><span data-i18n="arrival_lbl">arrivo</span></div>
+  <div id="bar">
+    <div id="stats" class="glass"><div class="kv eta"><b id="eta">--:--</b><span data-i18n="arrival_lbl">arrivo</span></div>
     <div class="kv"><b id="rem">--</b><span>min</span></div>
-    <div class="kv"><b id="km">--</b><span>km</span></div>
+    <div class="kv"><b id="km">--</b><span>km</span></div></div>
     <div class="sp"></div>
     <button id="simbtn" data-i18n="sim" data-i18n-title="sim_title">Simula</button>
     <button id="play">Pausa</button>
