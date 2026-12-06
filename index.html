@@ -931,7 +931,7 @@ function buildRounded(){
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
   map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
-  buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
+  sigFill(c,BR); buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 // tetti: tinte pastello molto tenui (marrone, grigio, beige, verde, terracotta, ardesia)
@@ -1211,6 +1211,7 @@ function addPois(j){
   for(const e of (j&&j.elements)||[]){
     const lat=e.lat??(e.center&&e.center.lat), lon=e.lon??(e.center&&e.center.lon); if(lat==null) continue;
     const g=e.tags||{};
+    if(e.type==='node'&&g.highway==='traffic_signals'){if(!SIG.list.has(e.id)){SIG.list.set(e.id,[e.lon,e.lat]);SIG.dirty=true}continue} // semaforo
     if(e.type==='node'&&(g.highway==='speed_camera'||g.enforcement==='maxspeed')){if(!cams.has(e.id)){cams.set(e.id,{id:e.id,p:[e.lon,e.lat],v:parseInt(g.maxspeed)||0,dir:g.direction});camNew=true}continue}
     const k=(g.highway==='services'||g.highway==='rest_area')?'services':g.amenity==='fuel'?'fuel':g.amenity==='charging_station'?'ev':(g.amenity==='restaurant'||g.amenity==='fast_food')?'food':g.amenity==='police'?'police':null;
     if(!k) continue; const key=e.type[0]+e.id;
@@ -1218,6 +1219,7 @@ function addPois(j){
   }
   if(camNew||j) setT('camst','cams_n',{n:cams.size});
   if(n){poiDirty=true;poiCount()}
+  if(SIG.dirty&&SIG.last) sigFill(...SIG.last);
 }
 // i punti già presenti nelle tessere della mappa (OpenFreeMap): disponibili subito, senza limiti di richieste
 const poiGrid=new Map(); // tipo + cella di ~30 m -> evita doppioni tra tessere e Overpass
@@ -1251,7 +1253,7 @@ async function loadPois(p){
   if(!poiCells.has(cx+':'+cy)){
     poiBusy=true; for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++) poiCells.add((cx+i)+':'+(cy+j));
     const bb=[(cy-1)*CELL,(cx-1)*CELL,(cy+2)*CELL,(cx+2)*CELL].map(v=>v.toFixed(3)).join(',');
-    const j=await ovp(`[out:json][timeout:60];(nwr["amenity"="fuel"](${bb});nwr["amenity"="charging_station"](${bb});nwr["highway"="services"](${bb});nwr["highway"="rest_area"](${bb});node["highway"="speed_camera"](${bb});node["enforcement"="maxspeed"](${bb});nwr["amenity"="police"](${bb}););out center tags;`);
+    const j=await ovp(`[out:json][timeout:60];(nwr["amenity"="fuel"](${bb});nwr["amenity"="charging_station"](${bb});nwr["highway"="services"](${bb});nwr["highway"="rest_area"](${bb});node["highway"="speed_camera"](${bb});node["highway"="traffic_signals"](${bb});node["enforcement"="maxspeed"](${bb});nwr["amenity"="police"](${bb}););out center tags;`);
     if(j){addPois(j);poiFails=0}
     else{for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++) poiCells.delete((cx+i)+':'+(cy+k));
       poiFails++;poiRetryAt=Date.now()+Math.min(120000,10000*2**(poiFails-1)); // attesa crescente: niente raffiche di richieste
@@ -1774,7 +1776,7 @@ function t3Layer(){
       const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,treePersp(new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false})),6000);
       T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
       this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
-      buildCompass3D(this); buildRoofScene();
+      buildCompass3D(this); buildRoofScene(); buildSigScene();
       T3.ready=true; t3Theme(); scheduleBuild(0);
     },
     render(gl,matrix){
@@ -1787,9 +1789,59 @@ function t3Layer(){
         this.renderer.render(this.scene,this.cam);
       }
       renderRoofs(this,matrix);
+      renderSig(this,matrix);
       renderCompass3D(this,matrix);
       try{map.painter.context.setDirty()}catch(e){} // la mappa riapplica il suo stato WebGL dopo Three.js
     }};
+}
+// ---------- semafori 3D stile cartone (dati OpenStreetMap: highway=traffic_signals) ----------
+const SIG={list:new Map(),dirty:false,ready:false,origin:null,last:null};
+function buildSigScene(){
+  const TH=THREE; SIG.scene=new TH.Scene(); SIG.cam=new TH.Camera();
+  const hemi=new TH.HemisphereLight(0xeef3ff,0x556070,1); hemi.position.set(0,0,1); const sun=new TH.DirectionalLight(0xffffff,.6); sun.position.set(-.5,.7,1); SIG.scene.add(hemi,sun);
+  const paint=(g,hex)=>{if(g.index)g=g.toNonIndexed();const c=new TH.Color(hex),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}g.setAttribute('color',new TH.BufferAttribute(a,3));return g};
+  const up=g=>g.rotateX(Math.PI/2); // i cilindri di Three.js sono verticali sull'asse y: li portiamo su z
+  const merge=list=>{let n=0;for(const g of list)n+=g.attributes.position.count;
+    const P=new Float32Array(n*3),N=new Float32Array(n*3),C=new Float32Array(n*3);let o=0;for(const g of list){P.set(g.attributes.position.array,o*3);N.set(g.attributes.normal.array,o*3);C.set(g.attributes.color.array,o*3);o+=g.attributes.position.count}
+    const m=new TH.BufferGeometry();m.setAttribute('position',new TH.BufferAttribute(P,3));m.setAttribute('normal',new TH.BufferAttribute(N,3));m.setAttribute('color',new TH.BufferAttribute(C,3));return m};
+  // palo, base e testa arrotondata (le luci guardano verso -x, cioè verso chi arriva)
+  const pole=paint(up(new TH.CylinderGeometry(.11,.14,3.4,10)).translate(0,0,1.7),'#4a5466');
+  const foot=paint(up(new TH.CylinderGeometry(.26,.3,.25,12)).translate(0,0,.12),'#3c4454');
+  const head=paint(new TH.BoxGeometry(.48,.6,1.45).translate(-.05,0,3.95),'#2d3442');
+  const cap=paint(new TH.CylinderGeometry(.3,.3,.48,12,1,false,0,Math.PI).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(-.05,0,4.67),'#2d3442');
+  const visors=[4.42,3.95,3.48].map(z=>paint(new TH.BoxGeometry(.2,.44,.05).translate(-.38,0,z+.2),'#1f2530'));
+  SIG.bodyGeo=merge([pole,foot,head,cap,...visors]);
+  const lamp=(z,hex)=>paint(new TH.SphereGeometry(.16,14,10).scale(.45,1,1).translate(-.29,0,z),hex);
+  SIG.lampGeo=merge([lamp(4.42,'#ff4a4a'),lamp(3.95,'#ffc43d'),lamp(3.48,'#38e07b')]);
+  SIG.body=new TH.InstancedMesh(SIG.bodyGeo,new TH.MeshLambertMaterial({vertexColors:true,side:TH.DoubleSide}),1500);
+  SIG.lamps=new TH.InstancedMesh(SIG.lampGeo,new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide}),1500); // luci sempre accese, ben visibili anche di notte
+  for(const m of[SIG.body,SIG.lamps]){m.count=0;m.frustumCulled=false;SIG.scene.add(m)}
+  SIG.ready=true; if(SIG.last) sigFill(...SIG.last);
+}
+function sigFill(c,R){
+  SIG.last=[c,R]; if(!SIG.ready) return; SIG.dirty=false;
+  const TH=THREE, kx=111320*Math.cos(rad(c[1])), ky=110540, M=new TH.Matrix4(), Q=new TH.Quaternion(), S=new TH.Vector3(2.1,2.1,2.1), P=new TH.Vector3(), Z=new TH.Vector3(0,0,1);
+  const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
+  // tratti del percorso vicini, per mettere il semaforo a lato della strada e girarlo verso chi arriva
+  const seg=[]; if(route) for(let i=0;i<route.length-1;i++){const a=route[i],b=route[i+1];if(Math.abs(a[0]-c[0])*kx<R+50&&Math.abs(a[1]-c[1])*ky<R+50)seg.push([(a[0]-c[0])*kx,(a[1]-c[1])*ky,(b[0]-c[0])*kx,(b[1]-c[1])*ky])}
+  SIG.origin=c; let n=0;
+  for(const [id,p] of SIG.list){ if(n>=1500) break;
+    let x=(p[0]-c[0])*kx, y=(p[1]-c[1])*ky; if(Math.abs(x)>R||Math.abs(y)>R) continue;
+    let yaw=hash(p[0]*7.3,p[1]*5.1)*Math.PI*2, best=25, nx=x, ny=y;
+    for(const [ax,ay,bx,by] of seg){const dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy||1;let t=((x-ax)*dx+(y-ay)*dy)/L2;t=t<0?0:t>1?1:t;const d=Math.hypot(x-ax-t*dx,y-ay-t*dy);
+      if(d<best){best=d;const l=Math.sqrt(L2),ux=dx/l,uy=dy/l; nx=ax+t*dx+uy*6; ny=ay+t*dy-ux*6; yaw=Math.atan2(uy,ux)}} // 6 m a destra della strada, luci verso chi arriva
+    x=nx; y=ny;
+    let z=0; if(terr){const e=map.queryTerrainElevation([c[0]+x/kx,c[1]+y/ky]);z=e==null?0:e+base}
+    Q.setFromAxisAngle(Z,-yaw); P.set(x,-y,z); M.compose(P,Q,S); SIG.body.setMatrixAt(n,M); SIG.lamps.setMatrixAt(n,M); n++;
+  }
+  for(const m of[SIG.body,SIG.lamps]){m.count=n;m.instanceMatrix.needsUpdate=true}
+  map.triggerRepaint();
+}
+function renderSig(L,matrix){
+  if(!SIG.ready||!SIG.origin||!SIG.body.count) return; const TH=THREE;
+  const mc=maplibregl.MercatorCoordinate.fromLngLat(SIG.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
+  SIG.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
+  L.renderer.render(SIG.scene,SIG.cam);
 }
 // ---------- bussola 3D: anello a terra intorno alla freccia e medaglione "N" in rilievo rivolto verso la camera ----------
 const CMP={ready:false};
