@@ -307,7 +307,7 @@ function nightify(){
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -339,6 +339,7 @@ function recolorExtras(){
   for(const id of RB) if(map.getLayer(id)) styleExt(id);
   for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route);
   for(const id of ['win','win-t']) if(map.getLayer(id)) styleWin(id);
+  if(map.getLayer('roof')) styleRoof();
   if(map.getLayer('poiground')) stylePoiGround();
   if(map.getLayer('trees')) styleTrees();
   if(typeof t3Theme==='function') t3Theme();
@@ -577,6 +578,8 @@ function addRounded(st){
   map.addLayer({id:'trees',type:'fill-extrusion',source:'trees',minzoom:14.5,paint:{'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
   styleTrees();
   if(window.THREE){try{map.addLayer(t3Layer(),below)}catch(e){console.warn('Three.js non disponibile',e)}}
+  map.addSource('roof',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
+  map.addLayer({id:'roof',type:'fill-extrusion',source:'roof',paint:{}},below); styleRoof();
   for(const id of ['win','win-t']){map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
     map.addLayer({id,type:'fill-extrusion',source:id,minzoom:15,paint:{}},below);styleWin(id)}
   applyRound();
@@ -584,7 +587,7 @@ function addRounded(st){
 function applyRound(){
   if(detailOff) return;
   for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'&&!/^(man|poi|trees|lm)/.test(l.id)){
-    const mine=RB.includes(l.id)||l.id.startsWith('win');
+    const mine=RB.includes(l.id)||/^(win|roof)/.test(l.id);
     if(l.id.startsWith('win')&&!winOn){try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}continue}
     const show=mine?roundOn&&roundReady:!(roundOn&&roundReady); // finché gli arrotondati non sono pronti restano i blocchi semplici
     try{map.setLayoutProperty(l.id,'visibility',show?'visible':'none')}catch(e){}
@@ -638,7 +641,7 @@ let detailOff=false;
 function setOvtLoading(on){for(const id of['ovt-load','ovt-load-parts'])try{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none')}catch(e){}}
 function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli dei servizi e smette di scaricare gli edifici
   const E={type:'FeatureCollection',features:[]};
-  for(const id of [...RB,'win','win-t','lm','trees','poi3d','poiground','shadows','poishadow']) map.getSource(id)&&map.getSource(id).setData(E);
+  for(const id of [...RB,'win','win-t','roof','lm','trees','poi3d','poiground','shadows','poishadow']) map.getSource(id)&&map.getSource(id).setData(E);
   if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}
   for(const m of poiMk.values()) m.remove(); poiMk.clear();
   for(const l of map.getStyle().layers) if(l.type==='fill-extrusion'&&!/^(rb|win|man|poi|trees|lm)/.test(l.id)) try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}
@@ -662,7 +665,7 @@ function buildRounded(){
   if(ovtLayer&&map.getSource('ovt')){try{fs=map.querySourceFeatures('ovt',{sourceLayer:ovtLayer});src='ovt'}catch(e){fs=[]}}
   if(!fs.length){src='osm';try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return}}
   bldSrc=src;
-  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[]], LM=[];
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, seen=new Set(), L=[[],[],[],[],[],[],[]], LM=[];
   const segs=[]; // tratti di percorso rimanente vicini, in metri locali rispetto a c
   if(route){const i0=Math.max(0,idxAt(d)-1);for(let i=i0;i<route.length-1;i++){
     const a=[(route[i][0]-c[0])*kx,(route[i][1]-c[1])*ky],b=[(route[i+1][0]-c[0])*kx,(route[i+1][1]-c[1])*ky];
@@ -695,6 +698,10 @@ function buildRounded(){
       }
       const tall=h-base>4;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
+      { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
+        const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
+        L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
+      }
       if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
       L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
@@ -724,11 +731,21 @@ function buildRounded(){
   map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
+  map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
   buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+// tetti: tinte pastello molto tenui (marrone, grigio, beige, verde, terracotta, ardesia)
+const ROOF_DAY=['#d2bfae','#c7cad0','#e4d9c3','#c0d1ba','#dcbcae','#bfc6d2','#d9d0bd','#cbd5c6'], ROOF_N=ROOF_DAY.length;
+function styleRoof(){
+  const day=C===THEMES.day, m=['match',['get','r']];
+  ROOF_DAY.forEach((c,i)=>m.push(i,day?c:satHex(mixHex(c,'#0b1224',.62),1.2))); m.push(day?ROOF_DAY[0]:'#2a3048');
+  const s=(p,v)=>{try{map.setPaintProperty('roof',p,v)}catch(e){}};
+  s('fill-extrusion-color',m); s('fill-extrusion-base',['*',bh,['get','b']]); s('fill-extrusion-height',['*',bh,['get','h']]); s('fill-extrusion-opacity',1); s('fill-extrusion-vertical-gradient',false);
+}
 function styleExt(id){
+  if(id==='roof') return styleRoof();
   if(id.startsWith('win')) return styleWin(id);
   if(RB.includes(id)){
     const i=RB.indexOf(id), s=(p,v)=>{try{map.setPaintProperty(id,p,v)}catch(e){}};
