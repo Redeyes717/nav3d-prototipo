@@ -1805,6 +1805,10 @@ function frame(t){
     let c=veh;
     if(recT<1){recT=Math.min(1,recT+dt/.9);const e=recT*recT*(3-2*recT);c=[recFrom[0]+(veh[0]-recFrom[0])*e,recFrom[1]+(veh[1]-recFrom[1])*e]}
     map.jumpTo({center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
+    // quota della camera = quota del terreno sotto la macchina, ricalcolata a ogni fotogramma.
+    // MapLibre la "congela" durante trascinamenti e voli (flyTo); se l'animazione viene interrotta
+    // resta congelata alla quota vecchia e, salendo o scendendo, la freccia scivola fuori dallo schermo
+    if(map.terrain){map._elevationFreeze=false;const e=map.queryTerrainElevation(c);if(e!=null&&Math.abs(e)>.01)map.transform.elevation+=e}
   }
   if(t-lastPad>500){lastPad=t;pad();
     // dopo svolte e rotonde la camera torna sempre ai valori scelti negli slider (inclinazione, zoom, angolo di vista)
