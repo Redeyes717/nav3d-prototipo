@@ -313,12 +313,12 @@ function setMapLang(){ // nomi sulla mappa nella lingua scelta, dove OpenStreetM
 }
 
 const THEMES={
-  night:{land:'#0c1326',park:'#0b231f',water:'#0a2a56',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff',
+  night:{land:'#0c1326',park:'#0b231f',water:'#0a2a56',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#1a5e9c',routeC:'#6c9fcb',
     rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],
     pal:['#1b2442','#222e54','#161f3a','#283561','#231f45','#16283f','#1f2a4e','#2a3048'],hs:['#02030c','#3049a6','#0c1b4d'],
     sky:{'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
     light:{color:'#a9c1ff',intensity:.42},win:{lit:'#8a7a5a',lit2:'#a89670',off:'#141b33',op:1}},
-  day:{land:'#eef0e3',park:'#bfe4ab',water:'#86c2f3',road:'#ffffff',roadMain:'#ffe7a3',casing:'#cfd4de',bld:'#dfe3ec',bldTop:'#f3f5fa',text:'#36415a',halo:'#ffffff',route:'#1484ff',
+  day:{land:'#eef0e3',park:'#bfe4ab',water:'#86c2f3',road:'#ffffff',roadMain:'#ffe7a3',casing:'#cfd4de',bld:'#dfe3ec',bldTop:'#f3f5fa',text:'#36415a',halo:'#ffffff',route:'#1484ff',routeC:'#c9f4ff',
     rb:[['#d3d8e4','#e9ecf3'],['#dce0ea','#f0f2f7'],['#e4e8f0','#f7f8fb'],['#c4cde0','#e3e8f3']],
     pal:['#e3e6ee','#f0e5da','#e0ebe2','#e5e1ef','#efe9d8','#dbe6f0','#efdfe3','#e8eadf'],hs:['#46608f','#fffbe8','#7c93bd'],
     sky:{'sky-color':'#7fbaf5','horizon-color':'#dcebfb','fog-color':'#e9f1fa','sky-horizon-blend':.5,'horizon-fog-blend':.5,'fog-ground-blend':.2},
@@ -483,7 +483,7 @@ function recolorExtras(){
   if(typeof skyTheme==='function') skyTheme();
   try{map.setLight({anchor:'map',color:C.light.color,intensity:C.light.intensity,position:[1.4,210,35]})}catch(e){}
   for(const id of RB) if(map.getLayer(id)) styleExt(id);
-  for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route);
+  for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route); sp('route-center','line-color',C.routeC);
   for(const id of ['win','win-t']) if(map.getLayer(id)) styleWin(id);
   if(map.getLayer('roof')) styleRoof();
   if(map.getLayer('poiground')) stylePoiGround();
@@ -1965,7 +1965,7 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   map.addSource('pick',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   map.addLayer({id:'route-glow',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':rw(10,70),'line-blur':12.6,'line-opacity':.35}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'route-core',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':rw(4,28)}},map.getLayer('rb0')?'rb0':undefined);
-  map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c9f4ff','line-width':rw(1,6,.5),'line-opacity':.8}},map.getLayer('rb0')?'rb0':undefined);
+  map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.routeC,'line-width':rw(1,6,.5),'line-opacity':.8}},map.getLayer('rb0')?'rb0':undefined);
   const empty={type:'FeatureCollection',features:[]};
   map.addSource('man',{type:'geojson',data:empty}); map.addSource('man-sh',{type:'geojson',data:empty});
   const bR=map.getLayer('rb0')?'rb0':undefined;
