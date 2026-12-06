@@ -1325,17 +1325,68 @@ function t3Layer(){
       const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false}),6000);
       T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
       this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
+      buildCompass3D(this);
       T3.ready=true; t3Theme(); scheduleBuild(0);
     },
     render(gl,matrix){
-      if(!T3.origin||!treesOn) return;
-      const TH=THREE, mc=maplibregl.MercatorCoordinate.fromLngLat(T3.origin,0), s=mc.meterInMercatorCoordinateUnits();
-      const el=map.getTerrain()?(map.transform.elevation||0):0; // la matrice della mappa non include la quota del centro: la togliamo qui
-      const l=new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s));
-      this.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(l);
-      this.renderer.resetState(); this.renderer.render(this.scene,this.cam);
+      const TH=THREE; this.renderer.resetState();
+      if(T3.origin&&treesOn){
+        const mc=maplibregl.MercatorCoordinate.fromLngLat(T3.origin,0), s=mc.meterInMercatorCoordinateUnits();
+        const el=map.getTerrain()?(map.transform.elevation||0):0; // la matrice della mappa non include la quota del centro: la togliamo qui
+        const l=new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s));
+        this.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(l);
+        this.renderer.render(this.scene,this.cam);
+      }
+      renderCompass3D(this,matrix);
       try{map.painter.context.setDirty()}catch(e){} // la mappa riapplica il suo stato WebGL dopo Three.js
     }};
+}
+// ---------- bussola 3D: anello a terra intorno alla freccia e medaglione "N" in rilievo rivolto verso la camera ----------
+const CMP={ready:false};
+function buildCompass3D(L){
+  const TH=THREE; CMP.scene=new TH.Scene(); CMP.cam=new TH.Camera();
+  const hemi=new TH.HemisphereLight(0xffffff,0x8899aa,.9); hemi.position.set(0,0,1); CMP.scene.add(hemi); const sun=new TH.DirectionalLight(0xffffff,.7); sun.position.set(-.4,.6,1); CMP.scene.add(sun);
+  const top={depthTest:false,depthWrite:false,transparent:true,side:TH.DoubleSide}; // y verso sud: le facce risultano invertite, quindi doppio lato
+  CMP.ring=new TH.Mesh(new TH.RingGeometry(.94,1,128),new TH.MeshBasicMaterial({color:0x2f86ff,...top}));
+  CMP.fill=new TH.Mesh(new TH.CircleGeometry(.94,96),new TH.MeshBasicMaterial({color:0x2f86ff,opacity:.1,...top}));
+  CMP.ticks=new TH.Group();
+  for(let i=0;i<36;i++){const a=i/36*Math.PI*2,m=new TH.Mesh(new TH.PlaneGeometry(.012,i%9===0?.07:.035),new TH.MeshBasicMaterial({color:0xffffff,opacity:.7,...top}));m.position.set(Math.sin(a)*.9,Math.cos(a)*.9,0);m.rotation.z=-a;CMP.ticks.add(m)}
+  // medaglione: disco spesso con bordo blu e faccia con la N disegnata ad alta risoluzione
+  const cv=document.createElement('canvas'); cv.width=cv.height=512; const g=cv.getContext('2d');
+  g.fillStyle='#ffffff'; g.beginPath(); g.arc(256,256,256,0,7); g.fill();
+  const gr=g.createLinearGradient(0,0,0,512); gr.addColorStop(0,'#ffffff'); gr.addColorStop(1,'#dfe8f5'); g.fillStyle=gr; g.beginPath(); g.arc(256,256,222,0,7); g.fill();
+  g.lineWidth=34; g.strokeStyle='#2f86ff'; g.beginPath(); g.arc(256,256,238,0,7); g.stroke();
+  g.save(); g.translate(512,0); g.scale(-1,1); // asse y verso sud: la faccia appare specchiata, quindi la N si disegna al contrario
+  g.fillStyle='#1e6fff'; g.font='800 300px Inter, system-ui, sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('N',256,272); g.restore();
+  const tex=new TH.CanvasTexture(cv); tex.anisotropy=8;
+  const coin=new TH.Group();
+  const edge=new TH.Mesh(new TH.CylinderGeometry(1,1,.42,64,1,true),new TH.MeshLambertMaterial({color:0x2f86ff,depthTest:false,depthWrite:false,side:TH.DoubleSide}));
+  const backF=new TH.Mesh(new TH.CircleGeometry(1,64),new TH.MeshLambertMaterial({color:0xcfdcee,depthTest:false,depthWrite:false,side:TH.DoubleSide}));
+  backF.rotation.x=Math.PI/2; backF.position.y=-.21;
+  const face=new TH.Mesh(new TH.CircleGeometry(1,64),new TH.MeshBasicMaterial({map:tex,depthTest:false,depthWrite:false,transparent:true,side:TH.DoubleSide}));
+  face.rotation.x=-Math.PI/2; face.rotation.z=Math.PI; face.position.y=.211; // faccia rivolta verso +Y, con la N dritta
+  edge.renderOrder=1; backF.renderOrder=1; face.renderOrder=2;
+  coin.add(edge,backF,face);
+  CMP.coinSpin=new TH.Group(); CMP.coinSpin.add(coin);
+  CMP.shadow=new TH.Mesh(new TH.CircleGeometry(1,32),new TH.MeshBasicMaterial({color:0x000000,opacity:.25,...top}));
+  CMP.root=new TH.Group(); CMP.root.add(CMP.fill,CMP.ring,CMP.ticks,CMP.shadow,CMP.coinSpin); CMP.scene.add(CMP.root);
+  CMP.ready=true; $('compass').style.visibility='hidden';
+}
+function renderCompass3D(L,matrix){
+  if(!CMP.ready||!veh||$('arrow').style.display==='none') return;
+  const TH=THREE, mc=maplibregl.MercatorCoordinate.fromLngLat(veh,0), s=mc.meterInMercatorCoordinateUnits();
+  const terr=!!map.getTerrain(), q=terr?(map.queryTerrainElevation(veh)||0):0; // quota relativa al centro, come la freccia
+  const mpp=40075016.686*Math.cos(veh[1]*Math.PI/180)/(512*2**map.getZoom());
+  const R=50*aSize*1.25*mpp, cr=R*.26, b=map.getBearing()*Math.PI/180;
+  CMP.root.position.set(0,0,q+.2); CMP.root.scale.set(1,1,1);
+  for(const m of [CMP.ring,CMP.fill,CMP.ticks]) m.scale.set(R,R,R);
+  // posizione del nord sull'anello (asse y locale verso sud, come le coordinate Mercator)
+  CMP.coinSpin.position.set(0,-R,cr*1.08); CMP.coinSpin.scale.set(cr,cr,cr);
+  CMP.coinSpin.rotation.set(0,0,b); // disco in piedi, asse orizzontale rivolto verso la camera
+  CMP.shadow.position.set(cr*.25,-R+cr*.3,.01); CMP.shadow.scale.set(cr*.95,cr*.45,1);
+  const l=new TH.Matrix4().makeTranslation(mc.x,mc.y,0).scale(new TH.Vector3(s,s,s));
+  CMP.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(l);
+  L.renderer.render(CMP.scene,CMP.cam);
 }
 function t3Theme(){
   if(!T3.ready) return; const day=C===THEMES.day;
