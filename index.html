@@ -152,8 +152,8 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <button id="gpsbtn" data-i18n="use_pos">Usa la mia posizione</button>
     <label><span data-i18n="screen">Schermo</span><select id="frame"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label><span data-i18n="pitch_l">Inclinazione camera</span> <input id="pitch" type="range" min="40" max="80" value="66"></label>
-    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="17.4"></label>
-    <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">14 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="14"></label>
+    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="18.4"></label>
+    <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">11 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="11"></label>
     <label><span data-i18n="asz_l">Dimensione freccia</span> <input id="asz" type="range" min="0.3" max="1.5" step="0.05" value="0.65"></label>
     <label><span data-i18n="bh_l">Altezza edifici</span> <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
     <label><span data-i18n="exag_l">Rilievo montagne (esagerazione)</span> <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
@@ -284,7 +284,7 @@ const THEMES={
 let themeMode='auto', C=THEMES[autoTheme()];
 function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
-let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=17.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=17.4, mans=[];
+let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=18.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=18.4, mans=[];
 
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true},interactive:true});
 
@@ -1282,7 +1282,7 @@ function frame(t){
 }
 // larghezza striscia percorso: fattore dello slider, minimo 1 px
 // larghezza striscia percorso in pixel sullo schermo: da 1 px fino alla larghezza della freccia
-let rwPx=14, rwf=1, arrT=0;
+let rwPx=11, rwf=11/14, arrT=0;
 const arrowPx=()=>Math.max(2,Math.round(56*aSize)); // la punta della freccia è larga 56 unità su 120
 function rw(a,b,mn=1){ // a,b: valori originali a zoom 14 e 19; tutto scalato sulla larghezza scelta
   const k=rwPx/28; return a===4?rwPx:a===10?Math.max(rwPx,rwPx*2.5):Math.max(mn,rwPx*.22);
