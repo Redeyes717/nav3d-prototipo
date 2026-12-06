@@ -1489,18 +1489,22 @@ function roofGeom(TH,type,L,W,z0,pitchDeg,over){
   return null;
 }
 
-// tetto a due falde "da cartone animato": colmo e gronde arrotondati, bordi dei timpani smussati
+// tetto a due falde "da cartone animato": colmo e gronde arrotondati, a filo dei muri (nessuna sporgenza),
+// spigoli della base arrotondati in pianta come quelli delle case
 function roofRound(L,W,z0,pitchDeg){
-  const o=.42, a=L/2+o, b=W/2+o, H=(W/2)*Math.tan(pitchDeg*Math.PI/180)*1.08, r=.22*b, M=22, T=.26;
+  const a=L/2, b=W/2, H=(W/2)*Math.tan(pitchDeg*Math.PI/180)*1.08, r=.22*b, M=22, T=.22, rc=Math.min(.55,b*.45,a*.45);
   const fz=y=>1-(Math.sqrt(y*y+r*r)-r)/(Math.sqrt(b*b+r*r)-r); // profilo con colmo tondo
-  const prof=[]; // [y,z,tonalità,èFalda]
-  for(let i=0;i<=M;i++){const y=-b+2*b*i/M;prof.push([y,z0+H*fz(y)-(1-fz(y))*.12,1,1])}
-  const lip=(s)=>[[s*(b+.10),z0-.10,.82,0],[s*(b+.13),z0-.2,.7,0],[s*(b+.08),z0-T-.05,.6,0]]; // gronda arrotondata
-  const P=[...lip(-1).reverse(),...prof,...lip(1),[b-.05,z0-T-.08,.5,0],[-b+.05,z0-T-.08,.5,0]];
-  const n=P.length, cy=0, cz=z0+H*.35;
-  const stations=[[-a-.2,.84],[-a-.08,.96],[-a,1],[a,1],[a+.08,.96],[a+.2,.84]]; // smusso alle estremità
-  const ring=(sx,k)=>P.map(([y,z,s,top])=>[sx,cy+(y-cy)*k,cz+(z-cz)*k,s,top]);
-  const R=stations.map(([x,k])=>ring(x,k));
+  const prof=[];
+  for(let i=0;i<=M;i++){const y=-b+2*b*i/M;prof.push([y,z0+H*fz(y),1])}
+  const lip=s=>[[s*b,z0-.06,.86],[s*(b-.04),z0-.15,.74],[s*(b-.1),z0-T,.62]]; // gronda arrotondata, rientrante
+  const P=[...lip(-1).reverse(),...prof,...lip(1),[b-.12,z0-T-.02,.55],[-b+.12,z0-T-.02,.55]];
+  const n=P.length;
+  // stazioni lungo il colmo; vicino alle testate la larghezza segue un quarto di cerchio (spigolo tondo in pianta)
+  const xs=[]; const NC=7;
+  for(let i=0;i<=NC;i++){const th=Math.PI/2*(1-i/NC);xs.push(-a+rc-rc*Math.cos(th))}
+  for(let i=NC;i>=0;i--){const th=Math.PI/2*(1-i/NC);xs.push(a-rc+rc*Math.cos(th))}
+  const half=x=>{const dx=Math.max(0,Math.abs(x)-(a-rc));return b-rc+Math.sqrt(Math.max(0,rc*rc-dx*dx))};
+  const R=xs.map(x=>{const k=half(x)/b;return P.map(([y,z,c])=>[x,y*k,z,c])});
   const pos=[],uv=[],col=[];
   let arc=[0];for(let i=1;i<n;i++)arc.push(arc[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
   const V=(p,u,v)=>{pos.push(p[0],p[1],p[2]);uv.push(u,v);col.push(p[3],p[3],p[3])};
@@ -1508,16 +1512,15 @@ function roofRound(L,W,z0,pitchDeg){
     const j=(i+1)%n, A=R[s][i],B=R[s+1][i],Cc=R[s+1][j],D=R[s][j], u0=A[0]/1.6,u1=B[0]/1.6, v0=arc[i]/1.6, v1=(j?arc[j]:arc[n-1]+.3)/1.6;
     V(A,u0,v0);V(B,u1,v0);V(Cc,u1,v1); V(A,u0,v0);V(Cc,u1,v1);V(D,u0,v1);
   }
-  for(const e of[R[0],R[R.length-1]]){ // tappi alle estremità
-    let mx=0,my=0,mz=0;for(const p of e){my+=p[1];mz+=p[2]}my/=n;mz/=n;mx=e[0][0];
-    for(let i=0;i<n;i++){const j=(i+1)%n;V([mx,my,mz,.62],0,0);V(e[i],.1,.1);V(e[j],.2,.1)}
+  for(const e of[R[0],R[R.length-1]]){ // tappi alle testate
+    let my=0,mz=0;for(const p of e){my+=p[1];mz+=p[2]}my/=n;mz/=n;
+    for(let i=0;i<n;i++){const j=(i+1)%n;const w=p=>[p[0],p[1],p[2],.8];V(w([e[0][0],my,mz]),.45,.5);V(w(e[i]),.5,.5);V(w(e[j]),.55,.5)}
   }
-  // timpani: muro sotto la falda alle due testate, a filo dei muri della casa
-  const gab=[]; for(const sx of[-L/2,L/2]){for(let i=0;i<M;i++){const y0=-W/2+W*i/M,y1=-W/2+W*(i+1)/M,z=(y)=>z0+H*fz(y)-(1-fz(y))*.12-T;
-    gab.push([[sx,y0,z0],[sx,y1,z0],[sx,y1,Math.max(z0,z(y1))]],[[sx,y0,z0],[sx,y1,Math.max(z0,z(y1))],[sx,y0,Math.max(z0,z(y0))]])}}
+  // timpani: muro sotto la falda alle due testate, rientrati come lo spigolo tondo
+  const gab=[]; for(const sx0 of[-a,a]){const sx=sx0+Math.sign(sx0)*.015,k=half(sx0)/b;for(let i=0;i<M;i++){const y0=-b+2*b*i/M,y1=-b+2*b*(i+1)/M,z=y=>z0+H*fz(y)-T;
+    gab.push([[sx,y0*k,z0],[sx,y1*k,z0],[sx,y1*k,Math.max(z0,z(y1))]],[[sx,y0*k,z0],[sx,y1*k,Math.max(z0,z(y1))],[sx,y0*k,Math.max(z0,z(y0))]])}}
   return {pos,uv,col,gables:gab,top:z0+H};
 }
-
 // ---------- tetti a due falde con coppi per le case (Three.js, superfici inclinate vere) ----------
 const RF={ready:false,origin:null,meshes:[]};
 const NIGHT_ROOF='#4d6290', NIGHT_ROOF_K=0xc4cce0; // colore dei tetti a falde di notte
@@ -1527,17 +1530,46 @@ function buildRoofScene(){
   RF.sun=new TH.DirectionalLight(0xffffff,.8); RF.sun.position.set(-.5,.7,1); RF.scene.add(RF.sun);
   RF.texDay=tileTexture(TH,'#ecd0bf','coppi'); RF.texNight=tileTexture(TH,NIGHT_ROOF,'coppi'); // di notte coppi in blu pastello
   RF.roofMat=new TH.MeshBasicMaterial({map:RF.texDay,vertexColors:true,side:TH.DoubleSide}); // senza luci: niente riflessi bianchi, solo pastello uniforme
-  RF.wallMat=new TH.MeshLambertMaterial({vertexColors:true,side:TH.DoubleSide});
+  RF.wallMat=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide}); // timpani e comignoli: tinta come i muri, senza luci
   RF.ready=true;
 }
 function roofTheme(){
   if(!RF.ready) return; const day=C===THEMES.day;
   if(RF.roofMat.map!==(day?RF.texDay:RF.texNight)){RF.roofMat.map=day?RF.texDay:RF.texNight;RF.roofMat.needsUpdate=true}
-  RF.roofMat.color.set(day?0xffffff:NIGHT_ROOF_K); RF.wallMat.color.set(day?0xffffff:0x8090b8);
+  RF.roofMat.color.set(day?0xffffff:NIGHT_ROOF_K); RF.wallMat.color.set(day?0xdcdcdc:0xff9ab8);
   RF.hemi.intensity=day?1.15:.7; RF.sun.intensity=day?.55+.5*Math.min(1,Math.max(0,SUN.alt)/40):.2; // anche con sole basso i coppi restano arancioni
   if(day&&SUN.alt>0){const a=SUN.az*Math.PI/180,e=SUN.alt*Math.PI/180;RF.sun.position.set(Math.sin(a)*Math.cos(e),-Math.cos(a)*Math.cos(e),Math.sin(e))}
 }
 const ROOF_TINT=[[1,1,1],[.97,.95,.94],[1.02,1,.98],[.95,.93,.92],[.99,.97,.94]];
+// rettangoli inscritti nella pianta (nel riferimento del lato più lungo): il tetto non supera mai i muri.
+// Pianta a L o irregolare: fino a 2 tetti, uno per ala. Griglia da 0,4 m, poi ogni lato viene allargato fino al muro.
+function roofRects(r,u,v){
+  const P=r.map(p=>[p[0]*u[0]+p[1]*u[1],p[0]*v[0]+p[1]*v[1]]);
+  const inP=(x,y)=>{let k=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
+  let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of P){s0=Math.min(s0,p[0]);s1=Math.max(s1,p[0]);t0=Math.min(t0,p[1]);t1=Math.max(t1,p[1])}
+  const g=.4, NX=Math.min(120,Math.ceil((s1-s0)/g)), NY=Math.min(120,Math.ceil((t1-t0)/g)), gx=(s1-s0)/NX, gy=(t1-t0)/NY;
+  const cell=new Uint8Array(NX*NY);
+  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const x=s0+i*gx,y=t0+j*gy;
+    cell[j*NX+i]=inP(x+.02,y+.02)&&inP(x+gx-.02,y+.02)&&inP(x+.02,y+gy-.02)&&inP(x+gx-.02,y+gy-.02)&&inP(x+gx/2,y+gy/2)?1:0}
+  const total=cell.reduce((a,b)=>a+b,0), out=[];
+  for(let pass=0;pass<2;pass++){
+    let best=0,bi=0,bj=0,bw=0,bh2=0; const hgt=new Int32Array(NX);
+    for(let j=0;j<NY;j++){for(let i=0;i<NX;i++)hgt[i]=cell[j*NX+i]?hgt[i]+1:0;
+      const st=[]; for(let i=0;i<=NX;i++){const h=i<NX?hgt[i]:0;let start=i;
+        while(st.length&&st[st.length-1][1]>=h){const [si,sh]=st.pop();const ar=sh*(i-si)*gx*gy;
+          const w=(i-si)*gx,hh=sh*gy; if(ar>best&&Math.min(w,hh)>=2.4){best=ar;bi=si;bj=j-sh+1;bw=i-si;bh2=sh} start=si}
+        st.push([start,h])}}
+    if(!best||(pass&&best<.22*total*gx*gy)) break;
+    let r0=s0+bi*gx,r1=r0+bw*gx,q0=t0+bj*gy,q1=q0+bh2*gy;
+    const ok=(a0,a1,b0,b1)=>{const n=8;for(let k=0;k<=n;k++){const x=a0+(a1-a0)*k/n,y=b0+(b1-b0)*k/n;if(!inP(x,y))return false}return true};
+    for(let k=0;k<8;k++){ // allarga ogni lato verso il muro, senza mai superarlo
+      if(ok(r0-.05,r0-.05,q0+.01,q1-.01))r0-=.05; if(ok(r1+.05,r1+.05,q0+.01,q1-.01))r1+=.05;
+      if(ok(r0+.01,r1-.01,q0-.05,q0-.05))q0-=.05; if(ok(r0+.01,r1-.01,q1+.05,q1+.05))q1+=.05}
+    out.push([r0,r1,q0,q1]);
+    for(let j=bj;j<bj+bh2;j++)for(let i=bi;i<bi+bw;i++)cell[j*NX+i]=0;
+  }
+  return out;
+}
 function roofsFill(c,H,kx,ky){
   if(!RF.ready) return; const TH=THREE;
   for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];
@@ -1553,8 +1585,9 @@ function roofsFill(c,H,kx,ky){
     // rettangolo orientato sul lato più lungo della pianta
     const r=q.ring, n=r.length-1; let best=0,ang=0;
     for(let i=0;i<n;i++){const a=r[i],b=r[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ang=Math.atan2(b[1]-a[1],b[0]-a[0])}}
-    const u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]]; let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9;
-    for(const p of r){const s=p[0]*u[0]+p[1]*u[1],t=p[0]*v[0]+p[1]*v[1];s0=Math.min(s0,s);s1=Math.max(s1,s);t0=Math.min(t0,t);t1=Math.max(t1,t)}
+    const u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]];
+    for(const rect of roofRects(r,u,v)){
+    let [s0,s1,t0,t1]=rect;
     let L=s1-s0,W=t1-t0, sc=(s0+s1)/2, tc=(t0+t1)/2, a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
     const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
     let z=q.h*bh+(q.dz||0); if(terr){const e=map.queryTerrainElevation([c[0]+cx/kx,c[1]+cy/ky]);z+=e==null?0:e+base}
@@ -1569,8 +1602,8 @@ function roofsFill(c,H,kx,ky){
     RU.push(...rg.uv);
     const wc=new TH.Color(q.wall); const WCOL=[wc.r,wc.g,wc.b];
     for(const tri of rg.gables) for(const p of tri){WP.push(cx+p[0]*co-p[1]*si,-(cy+p[0]*si+p[1]*co),p[2]);WC.push(...WCOL)}
-    if(q.hr>.45){const ch=[.62,.47,.38];box(cx+L*.22*co,cy+L*.22*si,z+W*.18*Math.tan(pitch*Math.PI/180),.33,.33,2.1,a2,ch)} // comignolo
-  }
+    if(q.hr>.45&&L>5){const ch=[.62,.47,.38];box(cx+L*.22*co,cy+L*.22*si,z+W*.18*Math.tan(pitch*Math.PI/180),.33,.33,2.1,a2,ch)} // comignolo
+  }}
   const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.Float32BufferAttribute(P,3));g.setAttribute('color',new TH.Float32BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.Float32BufferAttribute(U,2));g.computeVertexNormals();const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
   mk(RP,RC,RU,RF.roofMat); if(WP.length) mk(WP,WC,null,RF.wallMat);
   roofTheme(); map.triggerRepaint();
