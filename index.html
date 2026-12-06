@@ -1674,14 +1674,15 @@ function roofsFill(c,H,kx,ky){
   RF.origin=c; if(!H.length){map.triggerRepaint();return}
   const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
   // 1° passaggio: un elemento per ogni tetto (rettangolo), con il suo modello pronto
-  const items=[]; let nR=0,nG=0;
+  const items=[]; let nR=0,nG=0; const cov=terr?extCover():null;
   for(const q of H){
     const FR=q.fr||footRects(q.ring); if(!FR) continue; const ang=FR.ang, u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]];
     const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, pitch=Math.round(26+8*q.hr);
     for(const [s0,s1,t0,t1] of FR.rects){
       let L=s1-s0,W=t1-t0,a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
       const sc=(s0+s1)/2, tc=(t0+t1)/2, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
-      const ll=[c[0]+cx/kx,c[1]+cy/ky]; let tz=0; if(terr){const e=map.queryTerrainElevation(ll);tz=e==null?0:e+base}
+      const ll=q._ll||(q._ll=(()=>{const r=q.ring,n=r.length-1;let x=0,y=0;for(let i=0;i<n;i++){x+=r[i][0];y+=r[i][1]}return[q.o[0]+x/n/kx,q.o[1]+y/n/ky]})()); // baricentro della pianta, come per i muri
+      const tz=terr?extElev(ll,cov):0;
       const z=q.h*bh+(q.dz||0)+tz, T=roofTemplate(L,W,pitch); items.push({q,T,cx,cy,z,tz,ll,co:Math.cos(a2),si:Math.sin(a2),pitch}); nR+=T.pos.length; nG+=T.gab.length;
     }
   }
@@ -1719,12 +1720,24 @@ function roofsFill(c,H,kx,ky){
   RF.items=items; RF.terr=terr;
   roofTheme(); map.triggerRepaint();
 }
+// quota del terreno esattamente come la usa la mappa per alzare i muri: il rilievo del riquadro (tessera) in cui la casa
+// viene disegnata — da lontano la mappa usa riquadri meno dettagliati, quindi la quota "fine" non coinciderebbe
+function extCover(){
+  const out=[]; try{const sc=map.style.sourceCaches['rb0']; for(const id of sc.getVisibleCoordinates()) out.push(id.canonical)}catch(e){}
+  return out;
+}
+function extElev(ll,cov){
+  const T=map.terrain; if(!T) return 0; const mc=maplibregl.MercatorCoordinate.fromLngLat(ll); let z=-1;
+  for(const t of cov||[]){const n=1<<t.z; if(Math.floor(mc.x*n)===t.x&&Math.floor(mc.y*n)===t.y&&t.z>z) z=t.z}
+  if(z<0) z=Math.floor(map.transform.tileZoom||map.getZoom());
+  try{return T.getElevationForLngLatZoom(new maplibregl.LngLat(ll[0],ll[1]),z)}catch(e){const v=map.queryTerrainElevation(ll);return v==null?0:v+(map.transform.elevation||0)}
+}
 // la quota del terreno sotto ogni casa cambia quando arrivano tessere del rilievo più dettagliate (soprattutto lontano):
 // i muri della mappa si aggiornano da soli, i tetti li ricalcoliamo qui, così restano sempre appoggiati sulle pareti
 function roofsReZ(){
-  if(!RF.items||!RF.items.length||!map.getTerrain()) return; const base=map.transform.elevation||0; let ch=false;
+  if(!RF.items||!RF.items.length||!map.getTerrain()) return; const cov=extCover(); let ch=false;
   const R=RF.gRoof&&RF.gRoof.attributes.position.array, G=RF.gGab&&RF.gGab.attributes.position.array, W=RF.gCh&&RF.gCh.attributes.position.array;
-  for(const it of RF.items){ const e=map.queryTerrainElevation(it.ll); if(e==null) continue; const nt=e+base, d=nt-it.tz; if(Math.abs(d)<.1) continue;
+  for(const it of RF.items){ const nt=extElev(it.ll,cov), d=nt-it.tz; if(Math.abs(d)<.05) continue;
     it.tz=nt; ch=true;
     if(R) for(let i=it.r0+2;i<it.r1;i+=3) R[i]+=d;
     if(G) for(let i=it.g0+2;i<it.g1;i+=3) G[i]+=d;
