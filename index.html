@@ -145,37 +145,37 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <button id="stop" data-i18n="stop">Stop</button>
     <button id="cfg" aria-expanded="false" data-i18n="cfg">Grafica</button>
   </div>
-  <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" min="0.2" max="3" step="0.1" value="1" data-i18n-aria="hs_aria"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" autocomplete="off" min="0.2" max="3" step="0.1" value="1" data-i18n-aria="hs_aria"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <button id="recenter" class="card" hidden data-i18n="recenter">Ricentra</button>
   <div id="pick" class="card" hidden><div><b data-i18n="pick_q">Arrivo qui?</b><div id="pkd" class="s"></div></div><button id="pkgo" class="on" data-i18n="pick_go">Avvia navigazione</button><button id="pksim" data-i18n="sim">Simula</button><button id="pkno" data-i18n="cancel">Annulla</button></div>
   <div id="panel" class="card">
-    <label><span data-i18n="pos_l">Posizione</span><select id="mode"><option value="gps" data-i18n="gps_real">GPS reale</option><option value="sim" data-i18n="simulation">Simulazione</option></select></label>
+    <label><span data-i18n="pos_l">Posizione</span><select id="mode" autocomplete="off"><option value="gps" data-i18n="gps_real">GPS reale</option><option value="sim" data-i18n="simulation">Simulazione</option></select></label>
     <div id="gpsst" style="font-size:12px;color:var(--mute)" data-k="gps_idle">GPS non ancora attivo</div>
     <button id="gpsbtn" data-i18n="use_pos">Usa la mia posizione</button>
-    <label><span data-i18n="screen">Schermo</span><select id="frame"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
-    <label><span data-i18n="pitch_l">Inclinazione camera</span> <input id="pitch" type="range" min="40" max="80" value="66"></label>
-    <label><span data-i18n="fov_l">Angolo di vista</span> <span id="fovv">46°</span><input id="fov" type="range" min="37" max="75" step="1" value="46"></label>
-    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="18.8"></label>
-    <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">11 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="11"></label>
-    <label><span data-i18n="asz_l">Dimensione freccia</span> <input id="asz" type="range" min="0.3" max="1.5" step="0.05" value="0.65"></label>
-    <label><span data-i18n="bh_l">Altezza edifici</span> <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
-    <label><span data-i18n="exag_l">Rilievo montagne (esagerazione)</span> <input id="exag" type="range" min="0" max="3" step=".1" value="1.5"></label>
+    <label><span data-i18n="screen">Schermo</span><select id="frame" autocomplete="off"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
+    <label><span data-i18n="pitch_l">Inclinazione camera</span> <input id="pitch" type="range" autocomplete="off" min="40" max="80" value="66"></label>
+    <label><span data-i18n="fov_l">Angolo di vista</span> <span id="fovv">46°</span><input id="fov" type="range" autocomplete="off" min="37" max="75" step="1" value="46"></label>
+    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" autocomplete="off" min="15" max="21.5" step=".1" value="18.8"></label>
+    <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">11 px</span><input id="rwsl" type="range" autocomplete="off" min="1" max="36" step="1" value="11"></label>
+    <label><span data-i18n="asz_l">Dimensione freccia</span> <input id="asz" type="range" autocomplete="off" min="0.3" max="1.5" step="0.05" value="0.65"></label>
+    <label><span data-i18n="bh_l">Altezza edifici</span> <input id="bh" type="range" autocomplete="off" min="0.2" max="3" step=".1" value="1"></label>
+    <label><span data-i18n="exag_l">Rilievo montagne (esagerazione)</span> <input id="exag" type="range" autocomplete="off" min="0" max="3" step=".1" value="1.5"></label>
     <button id="terr" class="on" aria-pressed="true"></button>
     <button id="arrows" class="on" aria-pressed="true"></button>
     <button id="autocam" class="on" aria-pressed="true"></button>
-    <label><span data-i18n="lang_l">Lingua</span><select id="lang"></select></label>
-    <label><span data-i18n="theme_l">Modalità</span><select id="theme"><option value="auto" data-i18n="theme_auto">Automatica (giorno 7–18)</option><option value="night" data-i18n="night">Notte</option><option value="day" data-i18n="day">Giorno</option></select></label>
+    <label><span data-i18n="lang_l">Lingua</span><select id="lang" autocomplete="off"></select></label>
+    <label><span data-i18n="theme_l">Modalità</span><select id="theme" autocomplete="off"><option value="auto" data-i18n="theme_auto">Automatica (giorno 7–18)</option><option value="night" data-i18n="night">Notte</option><option value="day" data-i18n="day">Giorno</option></select></label>
     <button id="win" class="on" aria-pressed="true"></button>
     <div id="bldst" style="font-size:12px;color:var(--mute)" data-k="bld_loading">Edifici: caricamento…</div>
     <button id="camsbtn" class="on" aria-pressed="true"></button>
     <div id="camst" style="font-size:12px;color:var(--mute)" data-k="cams_loading">Autovelox: caricamento…</div>
     <button id="poibtn" class="on" aria-pressed="true"></button>
     <div id="poist" style="font-size:12px;color:var(--mute)" data-k="poi_loading">Servizi: caricamento…</div>
-    <label><span data-i18n="dens_l">Densità alberi</span> <span id="densv">40%</span><input id="dens" type="range" min="0.05" max="1" step="0.05" value="0.4"></label>
+    <label><span data-i18n="dens_l">Densità alberi</span> <span id="densv">40%</span><input id="dens" type="range" autocomplete="off" min="0.05" max="1" step="0.05" value="0.4"></label>
     <button id="treesbtn" class="on" aria-pressed="true"></button>
     <button id="lmbtn" class="on" aria-pressed="true"></button>
     <button id="round" class="on" aria-pressed="true"></button>
-    <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <input id="kmhset" type="range" min="20" max="130" step="5" value="50"></label>
+    <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <input id="kmhset" type="range" autocomplete="off" min="20" max="130" step="5" value="50"></label>
     <button id="restart" data-i18n="restart">Ricomincia percorso</button>
   </div>
   <div id="msg" class="card" hidden></div>
@@ -1557,6 +1557,10 @@ $('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
 // ---------- avvio lingua ----------
 {const sel=$('lang');sel.innerHTML='<option value="auto"></option>'+Object.keys(LANG_NAMES).map(k=>`<option value="${k}">${LANG_NAMES[k]}</option>`).join('');sel.value=langPref;
  sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():langPref;applyLang();sel.options[0].textContent=t('lang_auto')};}
+// Safari può ripristinare all'avvio i valori lasciati negli slider: li riportiamo sempre ai valori iniziali
+for(const el of document.querySelectorAll('input[type=range]')) el.value=el.defaultValue;
+$('theme').value='auto'; $('frame').value='';
+$('fovv').textContent=$('fov').value+'°';
 for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn']) TOGGLES[id]=true;
 applyLang(); $('lang').options[0].textContent=t('lang_auto');
 map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
