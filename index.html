@@ -844,7 +844,7 @@ function buildRounded(){
       // casa con tetto a falde? piccola pianta, al massimo 4 piani, ~85% dei casi (distribuite qua e là)
       let rawA=0; for(let i=0;i<poly[0].length-1;i++){const a=poly[0][i],b=poly[0][i+1];rawA+=((a[0]-o[0])*kx)*((b[1]-o[1])*ky)-((b[0]-o[0])*kx)*((a[1]-o[1])*ky)} rawA=Math.abs(rawA)/2;
       const PP=f.properties, rH=src==='ovt'?(PP.height||(PP.num_floors?PP.num_floors*FLOOR:0)):(PP.render_height>5.5?PP.render_height:0);
-      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
+      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&poly.length===1&&rectness(poly[0],o,kx,ky,rawA)>.86&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
       const outer=roundRing(poly[0],isHouse?.5:3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       if(poiCand.length&&poiInside(outer,o,kx,ky,area,poiCand.filter(q=>Math.abs(q.p[0]-o[0])*kx<150&&Math.abs(q.p[1]-o[1])*ky<150))) continue; // sostituito dal modello 3D
@@ -1545,7 +1545,22 @@ function roofTheme(){
 const ROOF_TINT=[[1,1,1],[.97,.95,.94],[1.02,1,.98],[.95,.93,.92],[.99,.97,.94]];
 // rettangoli inscritti nella pianta (nel riferimento del lato più lungo): il tetto non supera mai i muri.
 // Pianta a L o irregolare: fino a 2 tetti, uno per ala. Griglia da 0,4 m, poi ogni lato viene allargato fino al muro.
+// quanto una pianta è "rettangolare": area reale / area del rettangolo più stretto che la contiene (1 = rettangolo perfetto).
+// Il tetto a falde va solo sulle piante quasi rettangolari: così copre esattamente la casa, senza vuoti né parti scoperte
+function rectness(ring,o,kx,ky,A){
+  const P=ring.map(p=>[(p[0]-o[0])*kx,(p[1]-o[1])*ky]); let best=1e18;
+  for(let i=0;i<P.length-1;i++){const dx=P[i+1][0]-P[i][0],dy=P[i+1][1]-P[i][1],l=Math.hypot(dx,dy); if(l<1) continue;
+    const u=[dx/l,dy/l]; let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9;
+    for(const p of P){const a=p[0]*u[0]+p[1]*u[1],b=-p[0]*u[1]+p[1]*u[0];s0=Math.min(s0,a);s1=Math.max(s1,a);t0=Math.min(t0,b);t1=Math.max(t1,b)}
+    best=Math.min(best,(s1-s0)*(t1-t0))}
+  return best<1e17?A/best:0;
+}
 function roofRects(r,u,v){
+  // pianta quasi rettangolare: il tetto copre tutta la casa, con 12 cm di gronda (mai più piccolo dei muri)
+  let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of r){const a=p[0]*u[0]+p[1]*u[1],b=p[0]*v[0]+p[1]*v[1];s0=Math.min(s0,a);s1=Math.max(s1,a);t0=Math.min(t0,b);t1=Math.max(t1,b)}
+  const g=.12; return [[s0-g,s1+g,t0-g,t1+g]];
+}
+function roofRectsInscribed(r,u,v){
   const P=r.map(p=>[p[0]*u[0]+p[1]*u[1],p[0]*v[0]+p[1]*v[1]]);
   const inP=(x,y)=>{let k=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
   let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of P){s0=Math.min(s0,p[0]);s1=Math.max(s1,p[0]);t0=Math.min(t0,p[1]);t1=Math.max(t1,p[1])}
@@ -1596,7 +1611,9 @@ function roofsFill(c,H,kx,ky){
   for(const q of H){
     // rettangolo orientato sul lato più lungo della pianta
     const r=q.ring, n=r.length-1; let best=0,ang=0;
-    for(let i=0;i<n;i++){const a=r[i],b=r[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l>best){best=l;ang=Math.atan2(b[1]-a[1],b[0]-a[0])}}
+    best=1e18; for(let i=0;i<n;i++){const a=r[i],b=r[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(l<1) continue; const A=Math.atan2(b[1]-a[1],b[0]-a[0]),cu=Math.cos(A),su=Math.sin(A);
+      let s0=1e9,s1=-1e9,t0=1e9,t1=-1e9; for(const p of r){const x=p[0]*cu+p[1]*su,y=-p[0]*su+p[1]*cu;s0=Math.min(s0,x);s1=Math.max(s1,x);t0=Math.min(t0,y);t1=Math.max(t1,y)}
+      const ar=(s1-s0)*(t1-t0); if(ar<best){best=ar;ang=A}} // orientamento del rettangolo più stretto attorno alla pianta
     const u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]];
     for(const rect of roofRects(r,u,v)){
     let [s0,s1,t0,t1]=rect;
