@@ -341,13 +341,34 @@ function trafLevel(cls,h,I){
   const v=.65*I*c*(.55+.9*h); // tarato su una città media: punte rosse solo su parte delle strade principali
   return v<.35?0:v<.6?1:v<.82?2:3;
 }
+// stili grafici del traffico (scelti in anteprima): linea piena, bordi laterali, alone luminoso, tratteggio
+let trafStyle='edges'; try{trafStyle=localStorage.getItem('nav3d-trafstyle')||'edges'}catch(e){} // scelto dall'utente: bordi laterali
+const TRF_COL=['match',['get','l'],0,'#2fbf71',1,'#ffa62b',2,'#f0483e','#a3122a'];
+const TRF_W=k=>['interpolate',['linear'],['zoom'],11,1.2*k,15,3.5*k,18,7*k,20,14*k];
 function addTrafficLayer(){
   map.addSource('trf',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.3});
-  map.addLayer({id:'trf',type:'line',source:'trf',layout:{'line-join':'round','line-cap':'round'},paint:{
-    'line-color':['match',['get','l'],0,'#2fbf71',1,'#ffa62b',2,'#f0483e','#a3122a'],
-    'line-width':['interpolate',['linear'],['zoom'],11,1.5,15,4,18,8,20,16],'line-opacity':['match',['get','l'],0,.55,.9],'line-blur':.5}},
-    map.getLayer('route-glow')?'route-glow':'rb0');
-  setToggle('trafbtn',trafOn); buildTraffic(true);
+  const before=map.getLayer('route-glow')?'route-glow':'rb0', L={'line-join':'round','line-cap':'round'};
+  map.addLayer({id:'trf-glow',type:'line',source:'trf',layout:L,paint:{}},before);
+  map.addLayer({id:'trf',type:'line',source:'trf',layout:L,paint:{}},before);
+  map.addLayer({id:'trf2',type:'line',source:'trf',layout:L,paint:{}},before);
+  styleTraffic(); setToggle('trafbtn',trafOn); buildTraffic(true);
+}
+function styleTraffic(){
+  const sp=(id,k,v)=>{try{map.setPaintProperty(id,k,v)}catch(e){}}, vis=(id,on)=>{try{map.setLayoutProperty(id,'visibility',on?'visible':'none')}catch(e){}};
+  for(const id of['trf','trf2','trf-glow']){sp(id,'line-color',TRF_COL);sp(id,'line-offset',0);sp(id,'line-blur',0);sp(id,'line-dasharray',['literal',[1,0]]);sp(id,'line-opacity',1)}
+  const offs=['interpolate',['linear'],['zoom'],11,1.5,15,4,18,9,20,18];
+  if(trafStyle==='edges'){ // due sottili linee colorate ai bordi della carreggiata
+    sp('trf','line-width',TRF_W(.45)); sp('trf','line-offset',offs);
+    sp('trf2','line-width',TRF_W(.45)); sp('trf2','line-offset',['interpolate',['linear'],['zoom'],11,-1.5,15,-4,18,-9,20,-18]);
+    vis('trf',1);vis('trf2',1);vis('trf-glow',0);
+  }else if(trafStyle==='glow'){ // linea con alone luminoso
+    sp('trf-glow','line-width',TRF_W(2.6)); sp('trf-glow','line-blur',TRF_W(2)); sp('trf-glow','line-opacity',.45);
+    sp('trf','line-width',TRF_W(.7)); vis('trf',1);vis('trf2',0);vis('trf-glow',1);
+  }else if(trafStyle==='dash'){ // tratteggio: più fitto quanto più c'è coda
+    sp('trf','line-width',TRF_W(.9)); sp('trf','line-dasharray',['literal',[2,1.2]]); vis('trf',1);vis('trf2',0);vis('trf-glow',0);
+  }else{ // linea piena sopra la strada
+    sp('trf','line-width',TRF_W(1)); sp('trf','line-opacity',.9); vis('trf',1);vis('trf2',0);vis('trf-glow',0);
+  }
 }
 function buildTraffic(force){
   const src=map.getSource('trf'); if(!src) return;
@@ -366,7 +387,7 @@ function buildTraffic(force){
       let near=false; for(let i=0;i<l.length;i+=Math.max(1,l.length>>3)){if(Math.abs(l[i][0]-ref[0])*kx<R&&Math.abs(l[i][1]-ref[1])*ky<R){near=true;break}} if(!near) continue;
       const mid=l[l.length>>1], h=hash(mid[0]*7.7+P.class.length,mid[1]*5.3);
       const lv=trafLevel(cls,h,(cls==='motorway'||cls==='trunk'||cls==='primary')?Imaj:Imin);
-      if(lv<0||(lv===0&&!/motorway|trunk|primary|secondary/.test(cls))) continue; // il verde solo sulle strade principali
+      if(lv<0) continue; // sempre visibile: verde quando la strada è libera
       F.push({type:'Feature',properties:{l:lv},geometry:{type:'LineString',coordinates:l}});
     }
   }
