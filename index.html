@@ -291,12 +291,12 @@ const THEMES={
     rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],
     pal:['#1b2442','#222e54','#161f3a','#283561','#231f45','#16283f','#1f2a4e','#2a3048'],hs:['#02030c','#3049a6','#0c1b4d'],
     sky:{'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
-    light:{color:'#a9c1ff',intensity:.42},win:{lit:'#f2c477',lit2:'#ffe2a8',off:'#0d1326',op:.5}},
+    light:{color:'#a9c1ff',intensity:.42},win:{lit:'#8a7a5a',lit2:'#a89670',off:'#141b33',op:1}},
   day:{land:'#eef0e3',park:'#bfe4ab',water:'#86c2f3',road:'#ffffff',roadMain:'#ffe7a3',casing:'#cfd4de',bld:'#dfe3ec',bldTop:'#f3f5fa',text:'#36415a',halo:'#ffffff',route:'#1484ff',
     rb:[['#d3d8e4','#e9ecf3'],['#dce0ea','#f0f2f7'],['#e4e8f0','#f7f8fb'],['#c4cde0','#e3e8f3']],
     pal:['#e3e6ee','#f0e5da','#e0ebe2','#e5e1ef','#efe9d8','#dbe6f0','#efdfe3','#e8eadf'],hs:['#46608f','#fffbe8','#7c93bd'],
     sky:{'sky-color':'#7fbaf5','horizon-color':'#dcebfb','fog-color':'#e9f1fa','sky-horizon-blend':.5,'horizon-fog-blend':.5,'fog-ground-blend':.2},
-    light:{color:'#ffffff',intensity:.3},win:{lit:'#4f5e7c',lit2:'#5d6f92',off:'#4f5e7c',op:.85}}
+    light:{color:'#ffffff',intensity:.3},win:{lit:'#6b7894',lit2:'#76839e',off:'#6b7894',op:1}}
 };
 let themeMode='auto', C=THEMES[autoTheme()];
 function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
@@ -556,7 +556,7 @@ async function setupOverture(){
 }
 const WIN_R=650, WIN_MAX=25000, FLOOR=3.2;
 // finestre: piccoli volumi sporgenti 12 cm dalla facciata, un'unica griglia per piano proporzionata all'edificio
-function addWindows(ring,o,kx,ky,base,h,area,out,seed){
+function addWindows(ring,o,kx,ky,base,h,area,out,seed,ec){ // ec: quota del baricentro dell'edificio (per allineare le finestre sui pendii)
   const n=ring.length-1; let sa=0; for(let i=0;i<n;i++) sa+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
   const sgn=sa>0?1:-1;
   const ww=area>1500?1.7:area>600?1.45:area>200?1.2:1.0, wh=Math.min(1.8,ww*1.25), sp=ww*2.3;
@@ -571,11 +571,14 @@ function addWindows(ring,o,kx,ky,base,h,area,out,seed){
       const wb=base+f*FLOOR+.95, wt=wb+wh; if(wt>h-.9) break;
       for(let k=0;k<cnt;k++){
         const cc=m0+sp2*(k+.5), p=t=>[a[0]+u[0]*t,a[1]+u[1]*t];
-        const p1=p(cc-ww/2),p2=p(cc+ww/2),o1=.02,o2=.14;
+        const p1=p(cc-ww/2),p2=p(cc+ww/2),o1=-.04,o2=.05; // quasi a filo del muro: niente finestre che sporgono
         const q=[[p1[0]+nn[0]*o1,p1[1]+nn[1]*o1],[p2[0]+nn[0]*o1,p2[1]+nn[1]*o1],[p2[0]+nn[0]*o2,p2[1]+nn[1]*o2],[p1[0]+nn[0]*o2,p1[1]+nn[1]*o2]];
         q.push(q[0]);
         const r=hash(seed+i*1.7+k*.37,seed*.5+f*1.31);
-        out.push({type:'Feature',properties:{b:wb,h:wt,l:r<.5?2:r<.62?1:0},geometry:{type:'Polygon',coordinates:[toLL(q,o,kx,ky)]}});
+        const ll=toLL(q,o,kx,ky); let ez=0;
+        if(ec!=null){const ew=map.queryTerrainElevation([(ll[0][0]+ll[2][0])/2,(ll[0][1]+ll[2][1])/2]); if(ew!=null) ez=ec-ew}
+        if(wb+ez<.3) continue; // finirebbe sotto il piano del suolo dell'edificio: la saltiamo
+        out.push({type:'Feature',properties:{b:wb+ez,h:wt+ez,l:r<.5?2:r<.62?1:0},geometry:{type:'Polygon',coordinates:[ll]}});
       }
     }
   }
@@ -715,12 +718,11 @@ function buildRounded(){
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
         L[3].push({type:'Feature',properties:{h,b:base,t:h,c:ci,dz:dzLL(toLL(outer,o,kx,ky))},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
         if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
-        if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h+.9,area,L[5],o[0]*997+o[1]*1013);
         continue;
       }
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4;
-      if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
+      if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
       { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
