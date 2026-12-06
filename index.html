@@ -155,7 +155,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <label><span data-i18n="screen">Schermo</span><select id="frame"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label><span data-i18n="pitch_l">Inclinazione camera</span> <input id="pitch" type="range" min="40" max="80" value="66"></label>
     <label><span data-i18n="fov_l">Angolo di vista</span> <span id="fovv">46°</span><input id="fov" type="range" min="37" max="75" step="1" value="46"></label>
-    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="18.4"></label>
+    <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="18.8"></label>
     <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">11 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="11"></label>
     <label><span data-i18n="asz_l">Dimensione freccia</span> <input id="asz" type="range" min="0.3" max="1.5" step="0.05" value="0.65"></label>
     <label><span data-i18n="bh_l">Altezza edifici</span> <input id="bh" type="range" min="0.2" max="3" step=".1" value="1"></label>
@@ -287,7 +287,7 @@ const THEMES={
 let themeMode='auto', C=THEMES[autoTheme()];
 function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
-let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=18.4, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=18.4, mans=[];
+let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=18.8, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=18.8, mans=[];
 
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true},interactive:true});
 
