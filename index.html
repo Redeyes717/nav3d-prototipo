@@ -1556,14 +1556,13 @@ function buildRoofScene(){
   const TH=THREE; RF.scene=new TH.Scene();
   RF.hemi=new TH.HemisphereLight(0xffffff,0x8a8f80,.8); RF.hemi.position.set(0,0,1); RF.scene.add(RF.hemi);
   RF.sun=new TH.DirectionalLight(0xffffff,.8); RF.sun.position.set(-.5,.7,1); RF.scene.add(RF.sun);
-  RF.texDay=tileTexture(TH,'#ecd0bf','coppi'); RF.texNight=tileTexture(TH,'#ffffff','coppi'); // di notte trama neutra: il colore viene dai muri // di notte coppi in blu pastello
-  RF.roofMat=new TH.MeshBasicMaterial({map:RF.texDay,vertexColors:true,side:TH.DoubleSide}); // senza luci: niente riflessi bianchi, solo pastello uniforme
+  RF.roofMat=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide}); // tinta piena, senza trama dei coppi (più leggero) // senza luci: niente riflessi bianchi, solo pastello uniforme
   RF.wallMat=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide}); // timpani e comignoli: tinta come i muri, senza luci
   RF.ready=true;
 }
 function roofTheme(){
   if(!RF.ready) return; const day=C===THEMES.day;
-  RF.roofMat.color.set(0xffffff); const wantMap=day?RF.texDay:null; if(RF.roofMat.map!==wantMap){RF.roofMat.map=wantMap;RF.roofMat.needsUpdate=true} // di notte tinta piena, identica alle facciate
+  RF.roofMat.color.set(0xffffff);
   if(RF.last&&RF.fillDay!==day){roofsFill(...RF.last);return} RF.wallMat.color.set(0xffffff);
   RF.hemi.intensity=day?1.15:.7; RF.sun.intensity=day?.55+.5*Math.min(1,Math.max(0,SUN.alt)/40):.2; // anche con sole basso i coppi restano arancioni
   if(day&&SUN.alt>0){const a=SUN.az*Math.PI/180,e=SUN.alt*Math.PI/180;RF.sun.position.set(Math.sin(a)*Math.cos(e),-Math.cos(a)*Math.cos(e),Math.sin(e))}
@@ -1664,7 +1663,7 @@ function roofTemplate(L,W,pitch){
     cls[k]=(Math.abs(Math.abs(mx)-Lq/2)<.05&&Math.abs(P[j]-P[j+3])<.01&&Math.abs(P[j]-P[j+6])<.01)?(mx>0?0:1):Math.abs(my)<Wq*.12?4:(my>0?2:3);
   }
   const g=[],gs=[]; for(const tri of rg.gables){gs.push(Math.sign(tri[0][0])>0?0:1);for(const q of tri)g.push(q[0],q[1],q[2])}
-  t={L:Lq,W:Wq,pos:new Float32Array(P),uv:new Float32Array(rg.uv),fday,cls,gab:new Float32Array(g),gside:new Uint8Array(gs),top:rg.top};
+  t={L:Lq,W:Wq,pos:new Float32Array(P),fday,cls,gab:new Float32Array(g),gside:new Uint8Array(gs),top:rg.top};
   if(ROOF_T.size>4000) ROOF_T.clear(); ROOF_T.set(key,t); return t;
 }
 function roofsFill(c,H,kx,ky){
@@ -1685,9 +1684,9 @@ function roofsFill(c,H,kx,ky){
     }
   }
   // 2° passaggio: tutto in array tipizzati già della misura giusta (niente push, niente oggetti temporanei)
-  const RP=new Float32Array(nR), RC=new Float32Array(nR), RU=new Float32Array(nR/3*2), WP=[], WC=[];
+  const RP=new Float32Array(nR), RC=new Float32Array(nR), WP=[], WC=[];
   const GP=new Float32Array(nG), GC=new Float32Array(nG);
-  let pr=0,pu=0,pg=0;
+  let pr=0,pg=0;
   for(const it of items){
     const {q,T,cx,cy,z,co,si}=it, P=T.pos;
     const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall), WCOL=[wc.r,wc.g,wc.b];
@@ -1697,11 +1696,10 @@ function roofsFill(c,H,kx,ky){
     for(let j=0;j<P.length;j+=3){
       const x=P[j],y=P[j+1]; RP[pr]=cx+x*co-y*si; RP[pr+1]=-(cy+x*si+y*co); RP[pr+2]=P[j+2]+z;
       const k=(j/9)|0;
-      if(day){const f=T.fday[k];RC[pr]=Math.min(1,TD[0]*f);RC[pr+1]=Math.min(1,TD[1]*f);RC[pr+2]=Math.min(1,TD[2]*f)}
+      if(day){const f=T.fday[k];RC[pr]=Math.min(1,.925*TD[0]*f);RC[pr+1]=Math.min(1,.816*TD[1]*f);RC[pr+2]=Math.min(1,.749*TD[2]*f)} // pastello #ecd0bf
       else{const cc=FX[T.cls[k]];RC[pr]=cc[0];RC[pr+1]=cc[1];RC[pr+2]=cc[2]} // notte: colore esatto della facciata sottostante
       pr+=3;
     }
-    RU.set(T.uv,pu); pu+=T.uv.length;
     const G=T.gab; // timpani: colore esatto della facciata su cui poggiano
     for(let j=0;j<G.length;j+=3){const x=G[j],y=G[j+1],cc=FX[T.gside[(j/9)|0]];GP[pg]=cx+x*co-y*si;GP[pg+1]=-(cy+x*si+y*co);GP[pg+2]=G[j+2]+z;GC[pg]=cc[0];GC[pg+1]=cc[1];GC[pg+2]=cc[2];pg+=3}
     if(q.hr>.45&&T.L>5){ // comignolo
@@ -1711,7 +1709,7 @@ function roofsFill(c,H,kx,ky){
     }
   }
   const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(P,3));g.setAttribute('color',new TH.BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.BufferAttribute(U,2));const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
-  mk(RP,RC,RU,RF.roofMat); if(GP.length) mk(GP,GC,null,RF.wallMat); if(WP.length) mk(new Float32Array(WP),new Float32Array(WC),null,RF.wallMat);
+  mk(RP,RC,null,RF.roofMat); if(GP.length) mk(GP,GC,null,RF.wallMat); if(WP.length) mk(new Float32Array(WP),new Float32Array(WC),null,RF.wallMat);
   roofTheme(); map.triggerRepaint();
 }
 function renderRoofs(L,matrix){
