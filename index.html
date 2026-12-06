@@ -175,6 +175,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <label><span data-i18n="dens_l">Densità alberi</span> <span id="densv">40%</span><input id="dens" type="range" autocomplete="off" min="0.05" max="1" step="0.05" value="0.4"></label>
     <button id="treesbtn" class="on" aria-pressed="true"></button>
     <button id="lmbtn" class="on" aria-pressed="true"></button>
+    <button id="shbtn" class="on" aria-pressed="true"></button>
     <button id="round" class="on" aria-pressed="true"></button>
     <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <span class="val" data-for="kmhset"></span><input id="kmhset" type="range" autocomplete="off" min="20" max="130" step="5" value="50"></label>
     <button id="restart" data-i18n="restart">Ricomincia percorso</button>
@@ -306,7 +307,7 @@ function nightify(){
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -408,7 +409,7 @@ function lmPart(ring,o,kx,ky,area,P,out){
   const wall=Math.max(base,top-rh), fc=themeCol(parseCol(P.facade_color||P.colour)||LMC.facade), rc=themeCol(parseCol(P.roof_color)||(/dome|onion/.test(shape)?LMC.dome:LMC.roof));
   const fcd=mixHex(fc,'#000000',.14);
   if(wall>base+.2){
-    out.push({type:'Feature',properties:{b:base,h:wall,col:fc},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
+    out.push({type:'Feature',properties:{b:base,h:wall,col:fc,sh:top},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
     if(wall-base>4){ // cornici: zoccolo e cornicione leggermente sporgenti
       const k=1+Math.min(.04,.5/Math.max(4,Math.sqrt(area)));
       out.push({type:'Feature',properties:{b:base,h:base+Math.min(1.2,(wall-base)*.08),col:fcd},geometry:{type:'Polygon',coordinates:[toLL(scaleRing(ring,k),o,kx,ky)]}});
@@ -431,7 +432,7 @@ function lmChurch(ring,o,kx,ky,area,h,P,out){
   const F=themeCol(parseCol(P.facade_color)||LMC.facade), F2=themeCol(LMC.facade2), FD=mixHex(F,'#000000',.16), R=themeCol(parseCol(P.roof_color)||LMC.roof), D=themeCol(LMC.dome), DK=mixHex(F,'#000000',.55);
   const hw=h>8?Math.min(h*.72,26):Math.max(8,Math.min(W*.85,22)), rH=W*.36, big=/cathedral|basilica/.test(P.class||'')||area>1500;
   // navata con zoccolo e cornicione
-  add(toLL(ring,o,kx,ky),0,hw,F);
+  add(toLL(ring,o,kx,ky),0,hw,F); out[out.length-1].properties.sh=hw+rH;
   add(toLL(scaleRing(ring,1.012),o,kx,ky),0,.9,FD);
   add(toLL(scaleRing(ring,1.018),o,kx,ky),hw-.7,hw,FD);
   // contrafforti lungo i fianchi
@@ -443,7 +444,7 @@ function lmChurch(ring,o,kx,ky,area,h,P,out){
   for(let i=0;i<6;i++){const k=1-(i+.5)/6;add(rect(s0-.45,s0+.15,tc-W/2*k,tc+W/2*k),hw+rH*i/6,hw+rH*(i+1)/6,F)}
   // campanile con lesene, celle campanarie, cornici e cuspide
   const a=Math.max(3.5,Math.min(W*.3,9)), th=hw+Math.max(10,Math.min(L*.6,45)), ts=s0+a/2+.3, tt=t1-a/2-.3;
-  add(rect(ts-a/2,ts+a/2,tt-a/2,tt+a/2),0,th,F2);
+  add(rect(ts-a/2,ts+a/2,tt-a/2,tt+a/2),0,th,F2); out[out.length-1].properties.sh=th+a*1.4;
   for(const ds of[-1,1])for(const dt of[-1,1]) add(rect(ts+ds*a/2-.35,ts+ds*a/2+.35,tt+dt*a/2-.35,tt+dt*a/2+.35),0,th,F);
   for(const z of[th*.42,th-5.2,th]) add(rect(ts-a/2-.3,ts+a/2+.3,tt-a/2-.3,tt+a/2+.3),z-.45,z,FD);
   for(const ds of[-1,1]){add(rect(ts+ds*a/2-.05,ts+ds*a/2+.05,tt-a*.22,tt+a*.22),th-4.4,th-1.2,DK);add(rect(ts-a*.22,ts+a*.22,tt+ds*a/2-.05,tt+ds*a/2+.05),th-4.4,th-1.2,DK)}
@@ -452,7 +453,7 @@ function lmChurch(ring,o,kx,ky,area,h,P,out){
   add(disc(ts,tt,.12,6),th+sp,th+sp+1.6,FD);
   if(big){
     const r=Math.min(W*.36,22), ds=s0+L*.68, drumTop=hw+rH+r*.55;
-    add(disc(ds,tc,r,48),hw,drumTop,F);
+    add(disc(ds,tc,r,48),hw,drumTop,F); out[out.length-1].properties.sh=drumTop+r*1.3;
     const np=Math.max(12,Math.round(r*2));
     for(let i=0;i<np;i++){const an=i/np*Math.PI*2;add(disc(ds+Math.cos(an)*r*1.01,tc+Math.sin(an)*r*1.01,Math.max(.35,r*.04),6),hw+rH*.6,drumTop,F2)}
     add(disc(ds,tc,r*1.06,48),drumTop-.6,drumTop,FD);
@@ -465,6 +466,44 @@ function lmChurch(ring,o,kx,ky,area,h,P,out){
     prof(8,t=>Math.sqrt(1-t*t)).forEach((k,i)=>add(disc(ds,tc,lr*k,20),lt+r*.36+lr*i/8,lt+r*.36+lr*(i+1)/8,D));
     add(disc(ds,tc,lr*.25,10),lt+r*.36+lr,lt+r*.36+lr+1.2,FD); add(disc(ds,tc,.09,5),lt+r*.36+lr+1.2,lt+r*.36+lr+3,FD);
   }
+}
+
+// ---------- ombre dal Sole: posizione del Sole calcolata da coordinate GPS e ora ----------
+let SUN={alt:-1,az:0}, shadowsOn=true;
+function sunPos(ms,lat,lon){ // algoritmo solare semplificato (precisione ~0,5°)
+  const R=Math.PI/180, n=ms/86400000+2440587.5-2451545, L=(280.46+.9856474*n)%360, g=((357.528+.9856003*n)%360)*R;
+  const lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*R, eps=(23.439-4e-7*n)*R;
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)), dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const H=((280.46061837+360.98564736629*n+lon)%360)*R-ra, la=lat*R;
+  const alt=Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(la)-Math.tan(dec)*Math.cos(la))/R+180; // da nord, in senso orario
+  return {alt:alt/R,az:(az+360)%360};
+}
+function updateSun(){
+  const p=gps?gps.p:veh, ms=gps&&gps.t?gps.t:Date.now(); SUN=sunPos(ms,p[1],p[0]);
+  // la luce che colora le facciate degli edifici arriva dalla stessa direzione del Sole
+  if(SUN.alt>0&&C===THEMES.day) try{map.setLight({anchor:'map',color:'#ffffff',intensity:.32,position:[1.4,SUN.az,Math.max(10,90-SUN.alt)]})}catch(e){}
+}
+const shadowOK=()=>shadowsOn&&SUN.alt>1.5&&C===THEMES.day;
+function shadowVec(){ // spostamento dell'ombra per ogni metro di altezza (metri est, metri nord)
+  const k=Math.min(6,1/Math.tan(SUN.alt*Math.PI/180)), d=(SUN.az+180)*Math.PI/180; return [Math.sin(d)*k,Math.cos(d)*k];
+}
+function hull(P){ // inviluppo convesso (catena monotona)
+  P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); if(P.length<3) return P;
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]), lo=[], up=[];
+  for(const p of P){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  up.pop();lo.pop();const h=lo.concat(up);h.push(h[0]);return h;
+}
+// ombra di un volume: inviluppo della pianta proiettata alla quota di base e alla quota di cima
+function shadowRing(ring,b,h,sv){
+  const pts=[];for(let i=0;i<ring.length-1;i++){const q=ring[i];pts.push([q[0]+sv[0]*b,q[1]+sv[1]*b],[q[0]+sv[0]*h,q[1]+sv[1]*h])}
+  if(b<.5) for(let i=0;i<ring.length-1;i++) pts.push(ring[i]);
+  return hull(pts);
+}
+function shadowFromLL(coords,b,h,sv){ // per poligoni già in lng/lat (monumenti, servizi)
+  const o=coords[0], kx=111320*Math.cos(o[1]*Math.PI/180), ky=110540;
+  const r=coords.map(q=>[(q[0]-o[0])*kx,(q[1]-o[1])*ky]); return toLL(shadowRing(r,b,h,sv),o,kx,ky);
 }
 
 // ---------- edifici arrotondati + altezze simulate ----------
@@ -528,6 +567,9 @@ function addRounded(st){
   const below=(st.layers.find(l=>l.type==='symbol')||{}).id;
   RB.forEach((id,i)=>{map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.2});
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
+  map.addSource('shadows',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
+  map.addSource('poishadow',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
+  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#1e2a48','fill-opacity':.2,'fill-antialias':false}},'rb0'); // a terra, sotto edifici e percorso
   addPoiLayers(below);
   map.addSource('lm',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
   map.addLayer({id:'lm',type:'fill-extrusion',source:'lm',paint:{'fill-extrusion-color':['get','col'],'fill-extrusion-base':['*',['get','b'],1],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
@@ -596,7 +638,7 @@ let detailOff=false;
 function setOvtLoading(on){for(const id of['ovt-load','ovt-load-parts'])try{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none')}catch(e){}}
 function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli dei servizi e smette di scaricare gli edifici
   const E={type:'FeatureCollection',features:[]};
-  for(const id of [...RB,'win','win-t','lm','trees','poi3d','poiground']) map.getSource(id)&&map.getSource(id).setData(E);
+  for(const id of [...RB,'win','win-t','lm','trees','poi3d','poiground','shadows','poishadow']) map.getSource(id)&&map.getSource(id).setData(E);
   if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}
   for(const m of poiMk.values()) m.remove(); poiMk.clear();
   for(const l of map.getStyle().layers) if(l.type==='fill-extrusion'&&!/^(rb|win|man|poi|trees|lm)/.test(l.id)) try{map.setLayoutProperty(l.id,'visibility','none')}catch(e){}
@@ -614,6 +656,7 @@ function buildRounded(){
     BR=Math.min(NAV_R,Math.max(300,...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(q=>hav(c,[q.lng,q.lat]))));
   }
   lastBuild=c;
+  updateSun(); const SV=shadowOK()?shadowVec():null, SH=[];
   const poiCand=poiOn?[...pois.values()].filter(q=>hav(c,q.p)<BR+200):[];
   let fs=[], src='osm';
   if(ovtLayer&&map.getSource('ovt')){try{fs=map.querySourceFeatures('ovt',{sourceLayer:ovtLayer});src='ovt'}catch(e){fs=[]}}
@@ -646,11 +689,13 @@ function buildRounded(){
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
         L[3].push({type:'Feature',properties:{h,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
+        if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
         if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h+.9,area,L[5],o[0]*997+o[1]*1013);
         continue;
       }
       const tall=h-base>4;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R) addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013);
+      if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
       L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
         L[1].push({type:'Feature',properties:{h:h-.3,b:base,t:h,c:ci},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,.55),o,kx,ky)]}});
@@ -672,6 +717,10 @@ function buildRounded(){
       }
     }
   }
+  if(SV){ // ombre dei monumenti: solo dai volumi principali (pareti), per non sovrapporre decine di ombre
+    for(const f of LM) if(f.properties.sh) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[shadowFromLL(f.geometry.coordinates[0],f.properties.b,f.properties.sh,SV)]}});
+  }
+  map.getSource('shadows')&&map.getSource('shadows').setData({type:'FeatureCollection',features:SH});
   map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
@@ -1079,6 +1128,8 @@ function buildPoi3d(){
     }
   }
   src3.setData({type:'FeatureCollection',features:F}); srcG.setData({type:'FeatureCollection',features:G});
+  const PSH=[]; if(shadowOK()){const sv=shadowVec();for(const f of F){const p=f.properties;if(p.h-p.b>1.2)PSH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[shadowFromLL(f.geometry.coordinates[0],p.b,p.h,sv)]}})}}
+  map.getSource('poishadow')&&map.getSource('poishadow').setData({type:'FeatureCollection',features:PSH});
   scheduleBuild(0); // toglie gli edifici sostituiti dai modelli
 }
 function addPoiLayers(below){
@@ -1122,12 +1173,12 @@ function poiTick(){
 }
 
 // ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
-Object.assign(I18N.it,{fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
-Object.assign(I18N.en,{fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
-Object.assign(I18N.fr,{fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
-Object.assign(I18N.de,{fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
-Object.assign(I18N.es,{fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
-Object.assign(I18N.pt,{fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+Object.assign(I18N.it,{shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -1548,6 +1599,8 @@ let densT=0;
 $('dens').oninput=e=>{treeDens=+e.target.value;$('densv').textContent=Math.round(treeDens*100)+'%';clearTimeout(densT);densT=setTimeout(()=>scheduleBuild(0),200)};
 $('treesbtn').onclick=()=>{treesOn=!treesOn;setToggle('treesbtn',treesOn);buildTrees(lastBuild||veh,700)};
 $('lmbtn').onclick=()=>{lmOn=!lmOn;setToggle('lmbtn',lmOn);scheduleBuild(0)};
+$('shbtn').onclick=()=>{shadowsOn=!shadowsOn;setToggle('shbtn',shadowsOn);scheduleBuild(0);poiBuildRef=null};
+setInterval(()=>{scheduleBuild(0);poiBuildRef=null},300000); // il Sole si sposta: ombre aggiornate ogni 5 minuti
 $('round').onclick=()=>{roundOn=!roundOn;setToggle('round',roundOn);applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent=t('pause')};
@@ -1565,7 +1618,7 @@ for(const el of document.querySelectorAll('input[type=range]')) el.value=el.defa
 $('theme').value='auto'; $('frame').value='';
 $('fovv').textContent=$('fov').value+'°';
 for(const id in VALFMT) showVal(id);
-for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn']) TOGGLES[id]=true;
+for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn','shbtn']) TOGGLES[id]=true;
 applyLang(); $('lang').options[0].textContent=t('lang_auto');
 map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
 }
