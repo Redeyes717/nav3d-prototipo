@@ -1534,9 +1534,8 @@ function buildRoofScene(){
 }
 function roofTheme(){
   if(!RF.ready) return; const day=C===THEMES.day;
-  if(RF.roofMat.map!==(day?RF.texDay:RF.texNight)){RF.roofMat.map=day?RF.texDay:RF.texNight;RF.roofMat.needsUpdate=true}
-  if(day) RF.roofMat.color.set(0xffffff); else RF.roofMat.color.setRGB(1.1,1.6,1.4); // di notte stessa resa delle facciate
-  if(RF.last&&RF.fillDay!==day){roofsFill(...RF.last);return} if(day) RF.wallMat.color.set(0xdcdcdc); else RF.wallMat.color.setRGB(1.1,1.6,1.4);
+  RF.roofMat.color.set(0xffffff); const wantMap=day?RF.texDay:null; if(RF.roofMat.map!==wantMap){RF.roofMat.map=wantMap;RF.roofMat.needsUpdate=true} // di notte tinta piena, identica alle facciate
+  if(RF.last&&RF.fillDay!==day){roofsFill(...RF.last);return} RF.wallMat.color.set(0xffffff);
   RF.hemi.intensity=day?1.15:.7; RF.sun.intensity=day?.55+.5*Math.min(1,Math.max(0,SUN.alt)/40):.2; // anche con sole basso i coppi restano arancioni
   if(day&&SUN.alt>0){const a=SUN.az*Math.PI/180,e=SUN.alt*Math.PI/180;RF.sun.position.set(Math.sin(a)*Math.cos(e),-Math.cos(a)*Math.cos(e),Math.sin(e))}
 }
@@ -1570,6 +1569,16 @@ function roofRects(r,u,v){
   }
   return out;
 }
+// colore che MapLibre dà a una parete verticale con normale (nx,ny) (est, sud): copia della formula del suo shader fill-extrusion
+function facade(col,nx,ny){
+  let lt; try{lt=map.getLight()||{}}catch(e){lt={}}
+  const pos=lt.position||[1.15,210,30], I=lt.intensity!=null?lt.intensity:.5, lc=new THREE.Color(lt.color||'#ffffff');
+  const az=(pos[1]+90)*Math.PI/180, po=pos[2]*Math.PI/180, lx=pos[0]*Math.cos(az)*Math.sin(po), ly=pos[0]*Math.sin(az)*Math.sin(po);
+  const l=Math.hypot(nx,ny)||1, cv=col[0]*.2126+col[1]*.7152+col[2]*.0722;
+  // MapLibre usa la normale verso l'interno dell'anello, da qui il segno meno
+  let d=Math.min(1,Math.max(0,-(nx*lx+ny*ly)/l)); d=(1-I)+(Math.max(1-cv+I,1)-(1-I))*d;
+  const L=[lc.r,lc.g,lc.b]; return [0,1,2].map(k=>Math.min(1,Math.max(.3*(1-L[k]),(col[k]+.03)*d*L[k])));
+}
 function roofsFill(c,H,kx,ky){
   if(!RF.ready) return; const TH=THREE; RF.last=[c,H,kx,ky]; const day=C===THEMES.day; RF.fillDay=day;
   for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];
@@ -1591,17 +1600,26 @@ function roofsFill(c,H,kx,ky){
     let L=s1-s0,W=t1-t0, sc=(s0+s1)/2, tc=(t0+t1)/2, a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
     const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
     let z=q.h*bh+(q.dz||0); if(terr){const e=map.queryTerrainElevation([c[0]+cx/kx,c[1]+cy/ky]);z+=e==null?0:e+base}
-    const pitch=26+8*q.hr, rg=roofRound(L,W,z,pitch), co=Math.cos(a2), si=Math.sin(a2);
+    const pitch=26+8*q.hr, rg=roofRound(L,W,z,pitch), co=Math.cos(a2), si=Math.sin(a2), L0=L, W0=W;
     const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall); const WCOL=[wc.r,wc.g,wc.b];
     const T=day?ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length]:WCOL; // di notte il tetto ha lo stesso colore dei muri della casa
     for(let i=0;i<rg.pos.length;i+=3){const x=rg.pos[i],y=rg.pos[i+1],k=rg.col[i];RP.push(cx+x*co-y*si,-(cy+x*si+y*co),rg.pos[i+2]);RC.push(T[0]*k,T[1]*k,T[2]*k)}
-    for(let i=RC.length-rg.pos.length;i<RC.length;i+=9){ // ombreggiatura dolce per faccia (88–100%), sempre dello stesso pastello
+    const dirW=(lx,ly)=>[lx*co-ly*si,-(lx*si+ly*co)]; // direzione locale → riferimento della mappa
+    for(let i=RC.length-rg.pos.length,j=0;i<RC.length;i+=9,j+=9){
       const a=i,P=RP; const ux=P[a+3]-P[a],uy=P[a+4]-P[a+1],uz=P[a+5]-P[a+2],vx=P[a+6]-P[a],vy=P[a+7]-P[a+1],vz=P[a+8]-P[a+2];
       let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz)||1; nz=Math.abs(nz/l);
-      const f=.88+.12*nz; for(let k=0;k<9;k++){RC[a+k]=Math.min(1,T[k%3]*f)}
+      let cc;
+      if(day){const f=.88+.12*nz; cc=[T[0]*f,T[1]*f,T[2]*f]} // giorno: ombreggiatura dolce del pastello
+      else{ // notte: esattamente il colore della facciata sottostante (stessa formula di luce dei palazzi)
+        const L=rg.pos, mx=(L[j]+L[j+3]+L[j+6])/3, my=(L[j+1]+L[j+4]+L[j+7])/3;
+        if(Math.abs(Math.abs(mx)-L0/2)<.05&&Math.abs(L[j]-L[j+3])<.01&&Math.abs(L[j]-L[j+6])<.01) cc=facade(WCOL,...dirW(Math.sign(mx),0));
+        else if(Math.abs(my)<W0*.12){const A=facade(WCOL,...dirW(0,1)),B=facade(WCOL,...dirW(0,-1));cc=[(A[0]+B[0])/2,(A[1]+B[1])/2,(A[2]+B[2])/2]}
+        else cc=facade(WCOL,...dirW(0,Math.sign(my)));
+      }
+      for(let k=0;k<9;k++) RC[a+k]=Math.min(1,cc[k%3]);
     }
     RU.push(...rg.uv);
-    for(const tri of rg.gables) for(const p of tri){WP.push(cx+p[0]*co-p[1]*si,-(cy+p[0]*si+p[1]*co),p[2]);WC.push(...WCOL)}
+    for(const tri of rg.gables){const gc=facade(WCOL,co*Math.sign(tri[0][0]),-si*Math.sign(tri[0][0])); for(const p of tri){WP.push(cx+p[0]*co-p[1]*si,-(cy+p[0]*si+p[1]*co),p[2]);WC.push(...gc)}} // timpano = colore esatto della facciata
     if(q.hr>.45&&L>5){const ch=[.62,.47,.38];box(cx+L*.22*co,cy+L*.22*si,z+W*.18*Math.tan(pitch*Math.PI/180),.33,.33,2.1,a2,ch)} // comignolo
   }}
   const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.Float32BufferAttribute(P,3));g.setAttribute('color',new TH.Float32BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.Float32BufferAttribute(U,2));g.computeVertexNormals();const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
