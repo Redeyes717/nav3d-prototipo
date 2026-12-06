@@ -23,6 +23,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #stage.carplay{width:800px;height:480px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
 #stage.aa{width:1024px;height:600px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
 #map{position:absolute;inset:0}
+#sky{position:absolute;left:0;right:0;top:0;overflow:hidden;pointer-events:none}#sky>div{position:absolute;left:0;right:0;background-repeat:repeat-x;will-change:background-position}
 .maplibregl-ctrl-attrib{background:rgba(7,11,22,.6)!important;font-size:10px}.maplibregl-ctrl-attrib a{color:#8ea0c4!important}
 /* vignetta + nebbia alta per immersività */
 #vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,11,22,.8) 0%,rgba(7,11,22,.2) 14%,rgba(7,11,22,0) 26%),radial-gradient(ellipse at 50% 70%,transparent 55%,rgba(2,4,10,.55) 100%)}
@@ -104,6 +105,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 </head>
 <body>
 <div id="stage">
+  <div id="sky"><div id="skyfar"></div><div id="skynear"></div></div>
   <div id="map"></div>
   <div id="vignette"></div>
   <div id="arrow">
@@ -328,7 +330,8 @@ function recolor(){
 function recolorExtras(){
   const sp=(id,p,v)=>{try{if(map.getLayer(id))map.setPaintProperty(id,p,v)}catch(e){}};
   sp('hillshade','hillshade-shadow-color',C.hs[0]);sp('hillshade','hillshade-highlight-color',C.hs[1]);sp('hillshade','hillshade-accent-color',C.hs[2]);
-  try{map.setSky(C.sky)}catch(e){}
+  try{const day=C===THEMES.day;map.setSky(Object.assign({},C.sky,{'sky-color':'rgba(0,0,0,0)','horizon-color':'rgba(0,0,0,0)','sky-horizon-blend':.25}))}catch(e){}
+  if(typeof skyTheme==='function') skyTheme();
   try{map.setLight({anchor:'map',color:C.light.color,intensity:C.light.intensity,position:[1.4,210,35]})}catch(e){}
   for(const id of RB) if(map.getLayer(id)) styleExt(id);
   for(const id of ['route-glow','route-core']) sp(id,'line-color',C.route);
@@ -1276,6 +1279,66 @@ function t3Fill(c,trees,kx,ky){
   map.triggerRepaint();
 }
 
+// ---------- cielo con nuvole: panorama a 360° che ruota con la direzione, con parallasse tra strati ----------
+const SKY={W:4096,H:640,cache:{},theme:null,ref:null,shiftFar:0,shiftNear:0,last:0};
+function skyRand(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return((s>>>0)%100000)/100000}}
+function drawCloudLayer(day,near){
+  const cv=document.createElement('canvas'); cv.width=SKY.W; cv.height=SKY.H; const g=cv.getContext('2d'), R=skyRand(near?7:3), W=SKY.W, H=SKY.H;
+  const blob=(x,y,r,c0,c1)=>{for(const dx of[-W,0,W]){const gr=g.createRadialGradient(x+dx,y,0,x+dx,y,r);gr.addColorStop(0,c0);gr.addColorStop(1,c1);g.fillStyle=gr;g.beginPath();g.arc(x+dx,y,r,0,7);g.fill()}};
+  if(!near){
+    for(let i=0;i<26;i++){ // velature alte (cirri), allungate
+      const x=R()*W,y=H*(.12+.45*R()),l=180+R()*420; g.save();g.translate(x,y);g.scale(1,.12+R()*.1);
+      for(const dx of[-W,0,W]){const gr=g.createRadialGradient(dx,0,0,dx,0,l);const c=day?'255,255,255':'120,140,200';gr.addColorStop(0,`rgba(${c},${day?.32:.16})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.beginPath();g.arc(dx,0,l,0,7);g.fill()}
+      g.restore();
+    }
+  }else{
+    for(let i=0;i<34;i++){ // cumuli: più piccoli e schiacciati verso l'orizzonte (prospettiva)
+      const t=R(), y=H*(.42+.5*t), sc=1.15-.8*t, x=R()*W, n=10+R()*14|0, w=(150+R()*230)*sc;
+      for(let k=0;k<n;k++){
+        const px=x+(R()-.5)*w, py=y-Math.abs(R()-.5)*w*.32*sc, r=(32+R()*58)*sc;
+        if(day){blob(px,py+r*.28,r*1.05,'rgba(176,190,214,.55)','rgba(176,190,214,0)');blob(px,py,r,'rgba(255,255,255,.92)','rgba(255,255,255,0)')}
+        else{blob(px,py+r*.25,r*1.05,'rgba(14,20,44,.75)','rgba(14,20,44,0)');blob(px,py,r,'rgba(70,86,132,.55)','rgba(70,86,132,0)')}
+      }
+    }
+  }
+  // dissolvenza verso l'alto: nessun bordo netto dove finisce l'immagine
+  g.globalCompositeOperation='destination-in'; const fd=g.createLinearGradient(0,0,0,H*.35); fd.addColorStop(0,'rgba(0,0,0,0)'); fd.addColorStop(1,'rgba(0,0,0,1)'); g.fillStyle=fd; g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='source-over';
+  if(!near&&!day){ // stelle e luna nello strato più lontano, fino in cima
+    for(let i=0;i<520;i++){const y=R()*H*.85,a=.25+.75*R()*(1-y/H);g.fillStyle=`rgba(${220+R()*35|0},${225+R()*30|0},255,${a.toFixed(2)})`;g.fillRect(R()*W,y,R()<.08?2:1,R()<.08?2:1)}
+    blob(W*.62,H*.3,90,'rgba(200,215,255,.28)','rgba(200,215,255,0)'); blob(W*.62,H*.3,26,'rgba(244,246,255,1)','rgba(244,246,255,.95)');
+  }
+  return new Promise(res=>cv.toBlob(b=>res(URL.createObjectURL(b)),'image/png'));
+}
+async function skyTheme(){
+  const day=C===THEMES.day, key=day?'day':'night'; if(SKY.theme===key) return; SKY.theme=key;
+  if(!SKY.cache[key]) SKY.cache[key]=await Promise.all([drawCloudLayer(day,false),drawCloudLayer(day,true)]);
+  if(SKY.theme!==key) return;
+  const [far,near]=SKY.cache[key];
+  $('skyfar').style.backgroundImage=`url(${far})`; $('skynear').style.backgroundImage=`url(${near})`;
+  $('sky').style.background=day?'linear-gradient(180deg,#3f82d6 0%,#6fa9e8 45%,#b9d8f6 82%,#e4f0fb 100%)':'linear-gradient(180deg,#03061a 0%,#0a1438 50%,#1a2a5e 85%,#2b3c72 100%)';
+}
+function updateSky(dt){
+  const tr=map.transform, Hs=$('stage').clientHeight, Ws=$('stage').clientWidth;
+  let hy=(tr.centerPoint?tr.centerPoint.y:tr.height/2)-tr.getHorizon()/.85; // linea dell'orizzonte in pixel dall'alto (il padding sposta il punto di fuga)
+  const sky=$('sky'); if(!(hy>4)){sky.style.display='none';return} sky.style.display='';
+  hy=Math.min(hy,Hs); sky.style.height=(hy+30)+'px';
+  // a distanza infinita il cielo ruota esattamente con la direzione: tanti pixel per grado quanti ne copre il campo visivo
+  const vfov=2*Math.atan(.5*tr.height/(tr.cameraToCenterDistance||1)), hfov=2*Math.atan(Math.tan(vfov/2)*Ws/Hs);
+  const panoW=Ws*2*Math.PI/hfov, lh=Math.max(120,Math.min(hy,Hs*.6));
+  // parallasse di traslazione: lo strato più vicino scorre un po' quando ci si sposta di lato, entrambi derivano col vento
+  const p=veh, b=rad(map.getBearing());
+  if(SKY.ref){const dx=(p[0]-SKY.ref[0])*111320*Math.cos(rad(p[1])),dy=(p[1]-SKY.ref[1])*110540,side=dx*Math.cos(b)-dy*Math.sin(b);
+    SKY.shiftNear-=side*.9; SKY.shiftFar-=side*.12}
+  SKY.ref=p; SKY.shiftNear+=dt*7; SKY.shiftFar+=dt*2;
+  const base=-map.getBearing()/360*panoW;
+  for(const[id,sh,f]of[['skyfar',SKY.shiftFar,1],['skynear',SKY.shiftNear,1.25]]){
+    const el=$(id), w=panoW*f; let x=((base*f+sh)%w+w)%w-w;
+    el.style.height=lh+'px'; el.style.top=(hy-lh+(id==='skynear'?12:-lh*.08))+'px';
+    el.style.backgroundSize=`${w}px ${lh}px`; el.style.backgroundPositionX=x+'px';
+  }
+}
+
 // ---------- ciclo animazione ----------
 const arrow=$('arrow');
 function frame(t){
@@ -1306,6 +1369,7 @@ function frame(t){
     arrow.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${Math.min(60,map.getPitch()*.85)}deg) rotate(${rel}deg) scale(${aSize})`}
   if(route&&d-lastPref>500) prefetchAhead();
   if(!explore&&roundOn&&lastBuild&&Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350) scheduleBuild(100);
+  try{updateSky(dt)}catch(e){}
   if(t-lastCam>500){lastCam=t;updateCams()}
   if(t-lastPoi>1000){lastPoi=t;poiTick()}
   if(t-lastSrc>200){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
