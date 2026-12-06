@@ -834,6 +834,7 @@ function buildRounded(){
     if(Math.min(Math.hypot(...a),Math.hypot(...b))>1600) {if(cum[i]-d>1600)break;continue}
     segs.push([a,b]);}}
   const segDist=(px,py)=>{let m=1e9;for(const[a,b]of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((px-a[0])*dx+(py-a[1])*dy)/L2;t=t<0?0:t>1?1:t;const e=Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);if(e<m)m=e}return m};
+  const IDC=new Map(); for(const f of fs){const id=f.id??f.properties.id; if(id==null) continue; const g=f.geometry.coordinates, k=JSON.stringify(f.geometry.type==='Polygon'?g[0][0]:g[0][0][0]); if(!IDC.has(id))IDC.set(id,new Set()); IDC.get(id).add(k)} // stesso edificio spezzato su più riquadri
   for(const f of fs){
     if(f.properties.hide_3d) continue;
     const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
@@ -844,7 +845,7 @@ function buildRounded(){
       // casa con tetto a falde? piccola pianta, al massimo 4 piani, ~85% dei casi (distribuite qua e là)
       let rawA=0; for(let i=0;i<poly[0].length-1;i++){const a=poly[0][i],b=poly[0][i+1];rawA+=((a[0]-o[0])*kx)*((b[1]-o[1])*ky)-((b[0]-o[0])*kx)*((a[1]-o[1])*ky)} rawA=Math.abs(rawA)/2;
       const PP=f.properties, rH=src==='ovt'?(PP.height||(PP.num_floors?PP.num_floors*FLOOR:0)):(PP.render_height>5.5?PP.render_height:0);
-      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&poly.length===1&&!!footRects(poly[0].map(p=>[(p[0]-o[0])*kx,(p[1]-o[1])*ky]))&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
+      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&poly.length===1&&!((f.id??PP.id)!=null&&IDC.get(f.id??PP.id).size>1)&&!!footRects(poly[0].map(p=>[(p[0]-o[0])*kx,(p[1]-o[1])*ky]))&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
       const outer=roundRing(poly[0],isHouse?.5:3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       if(poiCand.length&&poiInside(outer,o,kx,ky,area,poiCand.filter(q=>Math.abs(q.p[0]-o[0])*kx<150&&Math.abs(q.p[1]-o[1])*ky<150))) continue; // sostituito dal modello 3D
@@ -865,7 +866,7 @@ function buildRounded(){
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4&&!isHouse;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
-      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,ci,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
+      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,ci,id:f.id??f.properties.id,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
       else { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
@@ -897,8 +898,18 @@ function buildRounded(){
   }
   map.getSource('shadows')&&map.getSource('shadows').setData({type:'FeatureCollection',features:SH});
   const inPoly=(x,y,r)=>{let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
-  roofsFill(c,HOUSES.filter(q=>{let cx=0,cy=0;const n=q.ring.length-1;for(let i=0;i<n;i++){cx+=q.ring[i][0];cy+=q.ring[i][1]}cx=cx/n+(q.o[0]-c[0])*kx;cy=cy/n+(q.o[1]-c[1])*ky;
-    return !BIG.some(b=>Math.abs(b.x-cx)<b.R&&Math.abs(b.y-cy)<b.R&&inPoly(cx,cy,b.r))}),kx,ky); // niente tetti dentro palazzi sovrapposti
+  // tetti solo su case "pulite": niente tetto se la casa si sovrappone a un palazzo, a un'altra casa più grande,
+  // o se l'edificio arriva spezzato su più riquadri della mappa (ogni pezzo avrebbe un suo tetto storto)
+  const HG=HOUSES.map(q=>{const ox=(q.o[0]-c[0])*kx,oy=(q.o[1]-c[1])*ky,r=q.ring.map(p=>[p[0]+ox,p[1]+oy]),n=r.length-1;
+    let x=0,y=0,A=0;for(let i=0;i<n;i++){x+=r[i][0];y+=r[i][1];A+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1]}x/=n;y/=n;let R=0;for(const p of r)R=Math.max(R,Math.hypot(p[0]-x,p[1]-y));
+    const ins=r.slice(0,n).map(p=>{const d=Math.hypot(p[0]-x,p[1]-y)||1,k=Math.min(.6,d*.5)/d;return[p[0]+(x-p[0])*k,p[1]+(y-p[1])*k]}); ins.push([x,y]);
+    return {q,r,x,y,R,A:Math.abs(A)/2,ins}});
+  const hit=(a,br,bx,by,bR)=>Math.hypot(a.x-bx,a.y-by)<a.R+bR&&a.ins.some(p=>inPoly(p[0],p[1],br));
+  const keep=HG.filter(a=>{
+    if(BIG.some(b=>hit(a,b.r,b.x,b.y,b.R)||(Math.hypot(a.x-b.x,a.y-b.y)<a.R+b.R&&inPoly(b.x,b.y,a.r)))) return false;
+    return !HG.some(b=>b!==a&&b.A>=a.A&&(hit(a,b.r,b.x,b.y,b.R)||hit(b,a.r,a.x,a.y,a.R))&&(b.A>a.A||b.x<a.x));
+  }).map(h=>h.q);
+  roofsFill(c,keep,kx,ky);
   {const cache=new Map();for(const f of LM){const c0=f.geometry.coordinates[0],k=c0.length+':'+c0[0][0].toFixed(5)+c0[0][1].toFixed(5);f.properties.dz=dzLL(c0)}}
   map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
