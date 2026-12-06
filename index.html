@@ -1442,14 +1442,16 @@ function renderRes(){
 }
 async function runSearch(q){
   if(sAbort) sAbort.abort(); sAbort=new AbortController();
-  const ref=explore?map.getCenter().toArray():veh, pl=['en','de','fr'].includes(lang)?lang:'default'; // Photon accetta solo queste lingue, le altre danno errore
-  const url=`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=${pl}&lat=${ref[1].toFixed(5)}&lon=${ref[0].toFixed(5)}&location_bias_scale=0.4`;
+  const ref=gps?gps.p:veh, pl=['en','de','fr'].includes(lang)?lang:'default'; // Photon accetta solo queste lingue, le altre danno errore
+  const url=`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lang=${pl}&lat=${ref[1].toFixed(5)}&lon=${ref[0].toFixed(5)}&zoom=12&location_bias_scale=0.1&limit=15`;
   try{
     let r=await fetch(url,{signal:sAbort.signal});
     if(!r.ok&&pl!=='default') r=await fetch(url.replace('lang='+pl,'lang=default'),{signal:sAbort.signal}); // riprova senza lingua
     if(!r.ok) throw new Error(r.status);
     const j=await r.json();
-    sItems=(j.features||[]).map(f=>{const[a,b]=sLabel(f.properties);const p=f.geometry.coordinates;return{p,l1:a,l2:b,dd:fmtD(hav(ref,p))}}).filter(x=>x.l1);
+    sItems=(j.features||[]).map((f,i)=>{const[a,b]=sLabel(f.properties);const p=f.geometry.coordinates,m=hav(ref,p);return{p,l1:a,l2:b,m,i,dd:fmtD(m)}}).filter(x=>x.l1);
+    // prima i risultati entro 30 km dalla posizione, dal più vicino; poi gli altri nell'ordine di pertinenza
+    sItems.sort((a,b)=>{const na=a.m<30000,nb=b.m<30000;return na!==nb?(na?-1:1):na?a.m-b.m:a.i-b.i}); sItems=sItems.slice(0,8);
     sSel=sItems.length?0:-1; renderRes();
     if(!sItems.length) $('sres').innerHTML=`<li class="note">${esc(t('search_none'))}</li>`;
   }catch(e){if(e.name!=='AbortError')$('sres').innerHTML=`<li class="note">${esc(t('search_err'))}</li>`}
