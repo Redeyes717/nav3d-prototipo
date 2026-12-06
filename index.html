@@ -570,7 +570,7 @@ function addRounded(st){
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
   map.addSource('shadows',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
   map.addSource('poishadow',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
-  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#1e2a48','fill-opacity':.2,'fill-antialias':false}},'rb0'); // a terra, sotto edifici e percorso
+  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#2a3656','fill-opacity':.1,'fill-antialias':false}},'rb0'); // a terra, sotto edifici e percorso
   addPoiLayers(below);
   map.addSource('lm',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
   map.addLayer({id:'lm',type:'fill-extrusion',source:'lm',paint:{'fill-extrusion-color':['get','col'],'fill-extrusion-base':['*',['get','b'],1],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
