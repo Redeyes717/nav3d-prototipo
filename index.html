@@ -319,6 +319,23 @@ function nightify(){
   addRounded(map.getStyle());
   recolorExtras();
 }
+// ---------- stile delle strade: contorni più visibili (scelta in anteprima) ----------
+const ROAD_STYLES={
+  soft:{day:{casing:'#a3acbd',road:'#ffffff',main:'#ffe7a3',cw:1.0},night:{casing:'#3f4e78',road:'#26324f',main:'#3a4a72',cw:1.0}},
+  bold:{day:{casing:'#66728c',road:'#ffffff',main:'#ffdf8a',cw:1.35},night:{casing:'#8a9ad0',road:'#1b243f',main:'#2a375e',cw:1.35}},
+  color:{day:{casing:'#6f9ad8',road:'#ffffff',main:'#fff6dc',cw:1.25},night:{casing:'#2ec5ff',road:'#141d36',main:'#1b2848',cw:1.2}}
+};
+let roadKey='color'; try{roadKey=localStorage.getItem('nav3d-road')||'color'}catch(e){} // scelto dall'utente: contorno colorato
+const roadStyle=()=>ROAD_STYLES[roadKey]?ROAD_STYLES[roadKey][C===THEMES.day?'day':'night']:null;
+const origW={};
+function scaleW(id,k){ // allarga i contorni moltiplicando i valori della larghezza originale
+  if(!(id in origW)) origW[id]=JSON.parse(JSON.stringify(map.getPaintProperty(id,'line-width')??1));
+  const w=origW[id];
+  if(typeof w==='number') return w*k;
+  if(w&&w.stops) return Object.assign({},w,{stops:w.stops.map(([z,v])=>[z,v*k])});
+  if(Array.isArray(w)&&w[0]==='interpolate') return w.map((v,i)=>i>=4&&i%2===0&&typeof v==='number'?v*k:v);
+  return w;
+}
 function recolor(){
   for(const l of map.getStyle().layers){
     if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof)/.test(l.id)) continue;
@@ -333,9 +350,9 @@ function recolor(){
     }
     else if(l.type==='line'){
       if(/water|river/.test(id)) set('line-color',C.water);
-      else if(/casing/.test(id)) set('line-color',C.casing);
-      else if(/motorway|trunk|primary/.test(id)) set('line-color',C.roadMain);
-      else if(/road|highway|street|transport|bridge|tunnel|minor|secondary|tertiary/.test(id)) set('line-color',C.road);
+      else if(/casing/.test(id)){const R=roadStyle();set('line-color',R?R.casing:C.casing);if(R){set('line-opacity',1);set('line-width',scaleW(l.id,R.cw))}}
+      else if(/motorway|trunk|primary/.test(id)){const R=roadStyle();set('line-color',R?R.main:C.roadMain)}
+      else if(/road|highway|street|transport|bridge|tunnel|minor|secondary|tertiary/.test(id)){const R=roadStyle();set('line-color',R?R.road:C.road)}
       else if(/boundary|admin/.test(id)) set('line-opacity',.25);
       else set('line-opacity',.35);
     }
