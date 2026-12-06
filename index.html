@@ -24,6 +24,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #stage.aa{width:1024px;height:600px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
 #map{position:absolute;inset:0}
 #sky{position:absolute;left:0;right:0;top:0;overflow:hidden;pointer-events:none}#sky>div{position:absolute;left:0;right:0;background-repeat:repeat-x;will-change:background-position}
+#sky>#moon{left:0;right:auto;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 42% 40%,#ffffff 0%,#f1f4ff 55%,#dde4f7 100%);box-shadow:0 0 18px 6px rgba(200,215,255,.32),0 0 60px 22px rgba(200,215,255,.12);display:none;will-change:transform} /* luna: sempre un cerchio perfetto */
 .maplibregl-ctrl-attrib{background:rgba(7,11,22,.6)!important;font-size:10px}.maplibregl-ctrl-attrib a{color:#8ea0c4!important}
 /* vignetta + nebbia alta per immersività */
 #vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,11,22,.8) 0%,rgba(7,11,22,.2) 14%,rgba(7,11,22,0) 26%),radial-gradient(ellipse at 50% 70%,transparent 55%,rgba(2,4,10,.55) 100%)}
@@ -134,7 +135,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 </head>
 <body>
 <div id="stage">
-  <div id="sky"><div id="skyfar"></div><div id="skynear"></div></div>
+  <div id="sky"><div id="skyfar"></div><div id="moon"></div><div id="skynear"></div></div>
   <div id="map"></div>
   <div id="vignette"></div>
   <div id="compass" aria-hidden="true">
@@ -1822,7 +1823,6 @@ function drawCloudLayer(day,near){
   g.globalCompositeOperation='source-over';
   if(!near&&!day){ // stelle e luna nello strato più lontano, fino in cima
     for(let i=0;i<520;i++){const y=R()*H*.85,a=.25+.75*R()*(1-y/H);g.fillStyle=`rgba(${220+R()*35|0},${225+R()*30|0},255,${a.toFixed(2)})`;g.fillRect(R()*W,y,R()<.08?2:1,R()<.08?2:1)}
-    blob(W*.62,H*.3,90,'rgba(200,215,255,.28)','rgba(200,215,255,0)'); blob(W*.62,H*.3,26,'rgba(244,246,255,1)','rgba(244,246,255,.95)');
   }
   return new Promise(res=>cv.toBlob(b=>res(URL.createObjectURL(b)),'image/png'));
 }
@@ -1852,6 +1852,11 @@ function updateSky(dt){
     const el=$(id), w=panoW*f; let x=((base*f+sh)%w+w)%w-w;
     el.style.height=lh+'px'; el.style.top=(hy-lh+(id==='skynear'?12:-lh*.08))+'px';
     el.style.backgroundSize=`${w}px ${lh}px`; el.style.backgroundPositionX=x+'px';
+    if(id==='skyfar'){ // la luna segue lo strato lontano ma è un elemento a parte, così non viene deformata dallo stiramento del panorama
+      const mo=$('moon'), night=C!==THEMES.day; mo.style.display=night?'block':'none';
+      if(night){let mx=x+.62*w; while(mx>Ws+40)mx-=w; while(mx<-40)mx+=w; const my=hy-lh-lh*.08+.3*lh;
+        mo.style.transform=`translate(${(mx-15).toFixed(1)}px,${(my-15).toFixed(1)}px)`}
+    }
   }
 }
 
