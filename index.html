@@ -845,7 +845,7 @@ function buildRounded(){
       // casa con tetto a falde? piccola pianta, al massimo 4 piani, ~85% dei casi (distribuite qua e là)
       let rawA=0; for(let i=0;i<poly[0].length-1;i++){const a=poly[0][i],b=poly[0][i+1];rawA+=((a[0]-o[0])*kx)*((b[1]-o[1])*ky)-((b[0]-o[0])*kx)*((a[1]-o[1])*ky)} rawA=Math.abs(rawA)/2;
       const PP=f.properties, rH=src==='ovt'?(PP.height||(PP.num_floors?PP.num_floors*FLOOR:0)):(PP.render_height>5.5?PP.render_height:0);
-      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), isHouse=pitchOn&&poly.length===1&&!((f.id??PP.id)!=null&&IDC.get(f.id??PP.id).size>1)&&!!footRects(poly[0].map(p=>[(p[0]-o[0])*kx,(p[1]-o[1])*ky]))&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''));
+      const hr=hash(o[0]*9.1+3,o[1]*6.7+1), FRh=(pitchOn&&poly.length===1&&!PP.min_height&&!PP.render_min_height&&rawA>35&&rawA<450&&(!rH||rH<=13.5)&&hr<.85&&!(src==='ovt'&&CHURCH.test(PP.class||''))&&!((f.id??PP.id)!=null&&IDC.get(f.id??PP.id).size>1))?footRects(poly[0].map(p=>[(p[0]-o[0])*kx,(p[1]-o[1])*ky])):null, isHouse=!!FRh;
       const outer=roundRing(poly[0],isHouse?.5:3.2,o,kx,ky); if(!outer) continue;
       let area=0; for(let i=0;i<outer.length-1;i++) area+=outer[i][0]*outer[i+1][1]-outer[i+1][0]*outer[i][1]; area=Math.abs(area)/2;
       if(poiCand.length&&poiInside(outer,o,kx,ky,area,poiCand.filter(q=>Math.abs(q.p[0]-o[0])*kx<150&&Math.abs(q.p[1]-o[1])*ky<150))) continue; // sostituito dal modello 3D
@@ -866,7 +866,7 @@ function buildRounded(){
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4&&!isHouse;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
-      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,ci,id:f.id??f.properties.id,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
+      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,ci,fr:FRh,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
       else { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
@@ -905,9 +905,16 @@ function buildRounded(){
     const ins=r.slice(0,n).map(p=>{const d=Math.hypot(p[0]-x,p[1]-y)||1,k=Math.min(.6,d*.5)/d;return[p[0]+(x-p[0])*k,p[1]+(y-p[1])*k]}); ins.push([x,y]);
     return {q,r,x,y,R,A:Math.abs(A)/2,ins}});
   const hit=(a,br,bx,by,bR)=>Math.hypot(a.x-bx,a.y-by)<a.R+bR&&a.ins.some(p=>inPoly(p[0],p[1],br));
+  // griglia spaziale da 30 m: ogni casa confronta solo gli edifici vicini
+  const GS=30, grid=new Map(), put=(o,x,y,R)=>{for(let i=Math.floor((x-R)/GS);i<=Math.floor((x+R)/GS);i++)for(let j=Math.floor((y-R)/GS);j<=Math.floor((y+R)/GS);j++){const k=i+','+j;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o)}};
+  for(const b of BIG) put({big:1,b},b.x,b.y,b.R); for(const h of HG) put({h},h.x,h.y,h.R);
+  const near=a=>{const out=new Set();for(let i=Math.floor((a.x-a.R)/GS);i<=Math.floor((a.x+a.R)/GS);i++)for(let j=Math.floor((a.y-a.R)/GS);j<=Math.floor((a.y+a.R)/GS);j++){const L=grid.get(i+','+j);if(L)for(const o of L)out.add(o)}return out};
   const keep=HG.filter(a=>{
-    if(BIG.some(b=>hit(a,b.r,b.x,b.y,b.R)||(Math.hypot(a.x-b.x,a.y-b.y)<a.R+b.R&&inPoly(b.x,b.y,a.r)))) return false;
-    return !HG.some(b=>b!==a&&b.A>=a.A&&(hit(a,b.r,b.x,b.y,b.R)||hit(b,a.r,a.x,a.y,a.R))&&(b.A>a.A||b.x<a.x));
+    for(const o of near(a)){
+      if(o.big){const b=o.b; if(Math.hypot(a.x-b.x,a.y-b.y)<a.R+b.R&&(hit(a,b.r,b.x,b.y,b.R)||inPoly(b.x,b.y,a.r))) return false}
+      else{const b=o.h; if(b!==a&&b.A>=a.A&&(b.A>a.A||b.x<a.x)&&(hit(a,b.r,b.x,b.y,b.R)||hit(b,a.r,a.x,a.y,a.R))) return false}
+    }
+    return true;
   }).map(h=>h.q);
   roofsFill(c,keep,kx,ky);
   {const cache=new Map();for(const f of LM){const c0=f.geometry.coordinates[0],k=c0.length+':'+c0[0][0].toFixed(5)+c0[0][1].toFixed(5);f.properties.dz=dzLL(c0)}}
@@ -1506,7 +1513,7 @@ function roofGeom(TH,type,L,W,z0,pitchDeg,over){
 // tetto a due falde "da cartone animato": colmo e gronde arrotondati, a filo dei muri (nessuna sporgenza),
 // spigoli della base arrotondati in pianta come quelli delle case
 function roofRound(L,W,z0,pitchDeg){
-  const a=L/2, b=W/2, H=(W/2)*Math.tan(pitchDeg*Math.PI/180)*1.08, r=.22*b, M=22, T=.22, rc=Math.min(.55,b*.45,a*.45);
+  const a=L/2, b=W/2, H=(W/2)*Math.tan(pitchDeg*Math.PI/180)*1.08, r=.22*b, M=12, T=.22, rc=Math.min(.55,b*.45,a*.45);
   const fz=y=>1-(Math.sqrt(y*y+r*r)-r)/(Math.sqrt(b*b+r*r)-r); // profilo con colmo tondo
   const prof=[];
   for(let i=0;i<=M;i++){const y=-b+2*b*i/M;prof.push([y,z0+H*fz(y),1])}
@@ -1514,7 +1521,7 @@ function roofRound(L,W,z0,pitchDeg){
   const P=[...lip(-1).reverse(),...prof,...lip(1),[b-.12,z0-T-.02,.55],[-b+.12,z0-T-.02,.55]];
   const n=P.length;
   // stazioni lungo il colmo; vicino alle testate la larghezza segue un quarto di cerchio (spigolo tondo in pianta)
-  const xs=[]; const NC=7;
+  const xs=[]; const NC=3;
   for(let i=0;i<=NC;i++){const th=Math.PI/2*(1-i/NC);xs.push(-a+rc-rc*Math.cos(th))}
   for(let i=NC;i>=0;i--){const th=Math.PI/2*(1-i/NC);xs.push(a-rc+rc*Math.cos(th))}
   const half=x=>{const dx=Math.max(0,Math.abs(x)-(a-rc));return b-rc+Math.sqrt(Math.max(0,rc*rc-dx*dx))};
@@ -1581,7 +1588,7 @@ function footRects(P){
   if(rr>.86) return {ang,rects:[W([s0,s1,t0,t1])]};
   if(rr<.45) return null;
   const inP=(x,y)=>{let k=false;for(let i=0,j=Q.length-1;i<Q.length;j=i++){const a=Q[i],b=Q[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
-  const N=40, gx=(s1-s0)/N, gy=(t1-t0)/N, emp=new Uint8Array(N*N); let ne=0,i0=N,i1=-1,j0=N,j1=-1;
+  const N=24, gx=(s1-s0)/N, gy=(t1-t0)/N, emp=new Uint8Array(N*N); let ne=0,i0=N,i1=-1,j0=N,j1=-1;
   for(let j=0;j<N;j++)for(let i=0;i<N;i++) if(!inP(s0+(i+.5)*gx,t0+(j+.5)*gy)){emp[j*N+i]=1;ne++;i0=Math.min(i0,i);i1=Math.max(i1,i);j0=Math.min(j0,j);j1=Math.max(j1,j)}
   if(!ne||!((i0===0||i1===N-1)&&(j0===0||j1===N-1))) return null; // il vuoto deve stare in un angolo
   let inside=0; for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++) inside+=emp[j*N+i];
@@ -1625,60 +1632,78 @@ function roofRectsInscribed(r,u,v){
   return out;
 }
 // colore che MapLibre dà a una parete verticale con normale (nx,ny) (est, sud): copia della formula del suo shader fill-extrusion
+let FLT=null; // luce della mappa letta una volta per ricostruzione dei tetti
+function facadeLight(){let lt; try{lt=map.getLight()||{}}catch(e){lt={}}
+  const pos=lt.position||[1.15,210,30], lc=new THREE.Color(lt.color||'#ffffff'), az=(pos[1]+90)*Math.PI/180, po=pos[2]*Math.PI/180;
+  FLT={I:lt.intensity!=null?lt.intensity:.5,lc,lx:pos[0]*Math.cos(az)*Math.sin(po),ly:pos[0]*Math.sin(az)*Math.sin(po)}}
 function facade(col,nx,ny){
-  let lt; try{lt=map.getLight()||{}}catch(e){lt={}}
-  const pos=lt.position||[1.15,210,30], I=lt.intensity!=null?lt.intensity:.5, lc=new THREE.Color(lt.color||'#ffffff');
-  const az=(pos[1]+90)*Math.PI/180, po=pos[2]*Math.PI/180, lx=pos[0]*Math.cos(az)*Math.sin(po), ly=pos[0]*Math.sin(az)*Math.sin(po);
+  if(!FLT) facadeLight(); const {I,lc,lx,ly}=FLT;
   const l=Math.hypot(nx,ny)||1, cv=col[0]*.2126+col[1]*.7152+col[2]*.0722;
   // MapLibre usa la normale verso l'interno dell'anello, da qui il segno meno
   let d=Math.min(1,Math.max(0,-(nx*lx+ny*ly)/l)); d=(1-I)+(Math.max(1-cv+I,1)-(1-I))*d;
   const L=[lc.r,lc.g,lc.b]; return [0,1,2].map(k=>Math.min(1,Math.max(.3*(1-L[k]),(col[k]+.03)*d*L[k])));
 }
+// modello di tetto pronto (coordinate locali, gronda a quota 0) riusato per tutte le case di misura simile:
+// posizioni, uv, ombreggiatura di giorno e lato di ogni triangolo (per il colore notturno) calcolati una volta sola
+const ROOF_T=new Map();
+function roofTemplate(L,W,pitch){
+  const Lq=Math.ceil(L*10)/10, Wq=Math.ceil(W*10)/10, key=Lq+'|'+Wq+'|'+pitch; let t=ROOF_T.get(key); if(t) return t;
+  const rg=roofRound(Lq,Wq,0,pitch), P=rg.pos, nT=P.length/9, fday=new Float32Array(nT), cls=new Uint8Array(nT);
+  for(let k=0,j=0;k<nT;k++,j+=9){
+    const ux=P[j+3]-P[j],uy=P[j+4]-P[j+1],uz=P[j+5]-P[j+2],vx=P[j+6]-P[j],vy=P[j+7]-P[j+1],vz=P[j+8]-P[j+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.hypot(nx,ny,nz)||1; fday[k]=.88+.12*Math.abs(nz/l);
+    const mx=(P[j]+P[j+3]+P[j+6])/3, my=(P[j+1]+P[j+4]+P[j+7])/3;
+    cls[k]=(Math.abs(Math.abs(mx)-Lq/2)<.05&&Math.abs(P[j]-P[j+3])<.01&&Math.abs(P[j]-P[j+6])<.01)?(mx>0?0:1):Math.abs(my)<Wq*.12?4:(my>0?2:3);
+  }
+  const g=[],gs=[]; for(const tri of rg.gables){gs.push(Math.sign(tri[0][0])>0?0:1);for(const q of tri)g.push(q[0],q[1],q[2])}
+  t={L:Lq,W:Wq,pos:new Float32Array(P),uv:new Float32Array(rg.uv),fday,cls,gab:new Float32Array(g),gside:new Uint8Array(gs),top:rg.top};
+  if(ROOF_T.size>4000) ROOF_T.clear(); ROOF_T.set(key,t); return t;
+}
 function roofsFill(c,H,kx,ky){
-  if(!RF.ready) return; const TH=THREE; RF.last=[c,H,kx,ky]; const day=C===THEMES.day; RF.fillDay=day;
+  if(!RF.ready) return; const TH=THREE; RF.last=[c,H,kx,ky]; const day=C===THEMES.day; RF.fillDay=day; facadeLight();
   for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];
   RF.origin=c; if(!H.length){map.triggerRepaint();return}
   const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
-  const RP=[],RU=[],RC=[], WP=[],WC=[];
-  const box=(cx,cy,z0,sx,sy,sz,ang,col)=>{ // scatola ruotata (comignolo)
-    const co=Math.cos(ang),si=Math.sin(ang),V=(x,y,z)=>[cx+x*co-y*si,-(cy+x*si+y*co),z];
-    const p=[V(-sx,-sy,z0),V(sx,-sy,z0),V(sx,sy,z0),V(-sx,sy,z0),V(-sx,-sy,z0+sz),V(sx,-sy,z0+sz),V(sx,sy,z0+sz),V(-sx,sy,z0+sz)];
-    for(const f of[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]]){for(const i of[0,1,2,0,2,3]){WP.push(...p[f[i]]);WC.push(...col)}}
-  };
+  // 1° passaggio: un elemento per ogni tetto (rettangolo), con il suo modello pronto
+  const items=[]; let nR=0,nG=0;
   for(const q of H){
-    // rettangolo orientato sul lato più lungo della pianta
-    const r=q.ring, n=r.length-1; let best=0,ang=0;
-    const FR=footRects(r); if(!FR) continue; ang=FR.ang; // orientamento e rettangoli (1 per casa rettangolare, 2 per casa a L)
-    const u=[Math.cos(ang),Math.sin(ang)],v=[-u[1],u[0]];
-    for(const rect of FR.rects){
-    let [s0,s1,t0,t1]=rect;
-    let L=s1-s0,W=t1-t0, sc=(s0+s1)/2, tc=(t0+t1)/2, a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
-    const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
-    let z=q.h*bh+(q.dz||0); if(terr){const e=map.queryTerrainElevation([c[0]+cx/kx,c[1]+cy/ky]);z+=e==null?0:e+base}
-    const pitch=26+8*q.hr, rg=roofRound(L,W,z,pitch), co=Math.cos(a2), si=Math.sin(a2), L0=L, W0=W;
-    const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall); const WCOL=[wc.r,wc.g,wc.b];
-    const T=day?ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length]:WCOL; // di notte il tetto ha lo stesso colore dei muri della casa
-    for(let i=0;i<rg.pos.length;i+=3){const x=rg.pos[i],y=rg.pos[i+1],k=rg.col[i];RP.push(cx+x*co-y*si,-(cy+x*si+y*co),rg.pos[i+2]);RC.push(T[0]*k,T[1]*k,T[2]*k)}
-    const dirW=(lx,ly)=>[lx*co-ly*si,-(lx*si+ly*co)]; // direzione locale → riferimento della mappa
-    for(let i=RC.length-rg.pos.length,j=0;i<RC.length;i+=9,j+=9){
-      const a=i,P=RP; const ux=P[a+3]-P[a],uy=P[a+4]-P[a+1],uz=P[a+5]-P[a+2],vx=P[a+6]-P[a],vy=P[a+7]-P[a+1],vz=P[a+8]-P[a+2];
-      let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz)||1; nz=Math.abs(nz/l);
-      let cc;
-      if(day){const f=.88+.12*nz; cc=[T[0]*f,T[1]*f,T[2]*f]} // giorno: ombreggiatura dolce del pastello
-      else{ // notte: esattamente il colore della facciata sottostante (stessa formula di luce dei palazzi)
-        const L=rg.pos, mx=(L[j]+L[j+3]+L[j+6])/3, my=(L[j+1]+L[j+4]+L[j+7])/3;
-        if(Math.abs(Math.abs(mx)-L0/2)<.05&&Math.abs(L[j]-L[j+3])<.01&&Math.abs(L[j]-L[j+6])<.01) cc=facade(WCOL,...dirW(Math.sign(mx),0));
-        else if(Math.abs(my)<W0*.12){const A=facade(WCOL,...dirW(0,1)),B=facade(WCOL,...dirW(0,-1));cc=[(A[0]+B[0])/2,(A[1]+B[1])/2,(A[2]+B[2])/2]}
-        else cc=facade(WCOL,...dirW(0,Math.sign(my)));
-      }
-      for(let k=0;k<9;k++) RC[a+k]=Math.min(1,cc[k%3]);
+    const FR=q.fr||footRects(q.ring); if(!FR) continue; const ang=FR.ang, u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]];
+    const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, pitch=Math.round(26+8*q.hr);
+    for(const [s0,s1,t0,t1] of FR.rects){
+      let L=s1-s0,W=t1-t0,a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
+      const sc=(s0+s1)/2, tc=(t0+t1)/2, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
+      let z=q.h*bh+(q.dz||0); if(terr){const e=map.queryTerrainElevation([c[0]+cx/kx,c[1]+cy/ky]);z+=e==null?0:e+base}
+      const T=roofTemplate(L,W,pitch); items.push({q,T,cx,cy,z,co:Math.cos(a2),si:Math.sin(a2),pitch}); nR+=T.pos.length; nG+=T.gab.length;
     }
-    RU.push(...rg.uv);
-    for(const tri of rg.gables){const gc=facade(WCOL,co*Math.sign(tri[0][0]),-si*Math.sign(tri[0][0])); for(const p of tri){WP.push(cx+p[0]*co-p[1]*si,-(cy+p[0]*si+p[1]*co),p[2]);WC.push(...gc)}} // timpano = colore esatto della facciata
-    if(q.hr>.45&&L>5){const ch=[.62,.47,.38];box(cx+L*.22*co,cy+L*.22*si,z+W*.18*Math.tan(pitch*Math.PI/180),.33,.33,2.1,a2,ch)} // comignolo
-  }}
-  const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.Float32BufferAttribute(P,3));g.setAttribute('color',new TH.Float32BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.Float32BufferAttribute(U,2));g.computeVertexNormals();const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
-  mk(RP,RC,RU,RF.roofMat); if(WP.length) mk(WP,WC,null,RF.wallMat);
+  }
+  // 2° passaggio: tutto in array tipizzati già della misura giusta (niente push, niente oggetti temporanei)
+  const RP=new Float32Array(nR), RC=new Float32Array(nR), RU=new Float32Array(nR/3*2), WP=[], WC=[];
+  const GP=new Float32Array(nG), GC=new Float32Array(nG);
+  let pr=0,pu=0,pg=0;
+  for(const it of items){
+    const {q,T,cx,cy,z,co,si}=it, P=T.pos;
+    const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall), WCOL=[wc.r,wc.g,wc.b];
+    const dirW=(lx,ly)=>[lx*co-ly*si,-(lx*si+ly*co)];
+    const FX=[facade(WCOL,...dirW(1,0)),facade(WCOL,...dirW(-1,0)),facade(WCOL,...dirW(0,1)),facade(WCOL,...dirW(0,-1))]; FX.push(FX[2].map((v,k)=>(v+FX[3][k])/2));
+    const TD=ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length];
+    for(let j=0;j<P.length;j+=3){
+      const x=P[j],y=P[j+1]; RP[pr]=cx+x*co-y*si; RP[pr+1]=-(cy+x*si+y*co); RP[pr+2]=P[j+2]+z;
+      const k=(j/9)|0;
+      if(day){const f=T.fday[k];RC[pr]=Math.min(1,TD[0]*f);RC[pr+1]=Math.min(1,TD[1]*f);RC[pr+2]=Math.min(1,TD[2]*f)}
+      else{const cc=FX[T.cls[k]];RC[pr]=cc[0];RC[pr+1]=cc[1];RC[pr+2]=cc[2]} // notte: colore esatto della facciata sottostante
+      pr+=3;
+    }
+    RU.set(T.uv,pu); pu+=T.uv.length;
+    const G=T.gab; // timpani: colore esatto della facciata su cui poggiano
+    for(let j=0;j<G.length;j+=3){const x=G[j],y=G[j+1],cc=FX[T.gside[(j/9)|0]];GP[pg]=cx+x*co-y*si;GP[pg+1]=-(cy+x*si+y*co);GP[pg+2]=G[j+2]+z;GC[pg]=cc[0];GC[pg+1]=cc[1];GC[pg+2]=cc[2];pg+=3}
+    if(q.hr>.45&&T.L>5){ // comignolo
+      const ch=[.62,.47,.38], bx=cx+T.L*.22*co, by=cy+T.L*.22*si, z0=z+T.W*.18*Math.tan(it.pitch*Math.PI/180), sx=.33,sz=2.1;
+      const V=(x,y,zz)=>[bx+x*co-y*si,-(by+x*si+y*co),zz], p=[V(-sx,-sx,z0),V(sx,-sx,z0),V(sx,sx,z0),V(-sx,sx,z0),V(-sx,-sx,z0+sz),V(sx,-sx,z0+sz),V(sx,sx,z0+sz),V(-sx,sx,z0+sz)];
+      for(const f of[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]])for(const i of[0,1,2,0,2,3]){const v3=p[f[i]];WP.push(v3[0],v3[1],v3[2]);WC.push(ch[0],ch[1],ch[2])}
+    }
+  }
+  const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(P,3));g.setAttribute('color',new TH.BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.BufferAttribute(U,2));const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
+  mk(RP,RC,RU,RF.roofMat); if(GP.length) mk(GP,GC,null,RF.wallMat); if(WP.length) mk(new Float32Array(WP),new Float32Array(WC),null,RF.wallMat);
   roofTheme(); map.triggerRepaint();
 }
 function renderRoofs(L,matrix){
@@ -1940,7 +1965,9 @@ function frame(t){
     camZoom+=(zoom-MAN_ZOOM_OUT*f-camZoom)*k;
     let c=veh;
     if(recT<1){recT=Math.min(1,recT+dt/.9);const e=recT*recT*(3-2*recT);c=[recFrom[0]+(veh[0]-recFrom[0])*e,recFrom[1]+(veh[1]-recFrom[1])*e]}
-    map.jumpTo({center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
+    let padding; if(!explore&&Math.abs(padErr)>.6){const H=ARY.H||$('stage').clientHeight;padCorr=Math.max(-H,Math.min(H,padCorr-2*padErr*.85));padErr=0}
+    {const top=padTopNow(); if(Math.abs(top-padTop)>.4){padTop=top;padding={top,bottom:0,left:0,right:0}}}
+    map.jumpTo(padding?{center:c,bearing:camBear,pitch:camPitch,zoom:camZoom,padding}:{center:c,bearing:camBear,pitch:camPitch,zoom:camZoom});
     // quota della camera = quota del terreno sotto la macchina, ricalcolata a ogni fotogramma.
     // MapLibre la "congela" durante trascinamenti e voli (flyTo); se l'animazione viene interrotta
     // resta congelata alla quota vecchia e, salendo o scendendo, la freccia scivola fuori dallo schermo
@@ -1995,16 +2022,20 @@ function placeArrow(){
   // anello di correzione: la freccia resta SEMPRE alla stessa distanza dal fondo dello schermo, qualunque siano
   // inclinazione, zoom, angolo di vista, rilievo del terreno o velocità di simulazione
   if(!explore&&sp.y>-2000&&sp.y<H+2000){const e=sp.y-arrowY();
-    if(Math.abs(e)>.6){padCorr=Math.max(-H,Math.min(H,padCorr-2*e*.85));pad()}}
+    padErr=e;} // la correzione viene applicata nel fotogramma successivo insieme alla camera: un solo disegno per fotogramma
 }
-let padCorr=0;
-function arrowY(){ // quota fissa della freccia: distanza costante dal bordo inferiore
+let padCorr=0, padErr=0, ARY={t:-1e9,v:0,H:0};
+function arrowY(){ // misure dello schermo lette al massimo ogni mezzo secondo (leggerle a ogni fotogramma rallenta)
+  const now=performance.now(); if(now-ARY.t<500) return ARY.v; ARY.t=now; ARY.v=arrowY_(); ARY.H=$('stage').getBoundingClientRect().height; return ARY.v;
+}
+function arrowY_(){ // quota fissa della freccia: distanza costante dal bordo inferiore
   const st=$('stage').getBoundingClientRect(), H=st.height, bar=$('bar').getBoundingClientRect();
   const fromBottom=(bar.height?st.bottom-bar.top:0)+50+62*aSize;
   return Math.max(H*.5,H-fromBottom);
 }
+function padTopNow(){const y=arrowY(),H=ARY.H; return Math.max(0,Math.min(H*.95,2*y-H+padCorr))}
 function pad(){ // la freccia (centro della camera) sta sempre poco sopra la barra in basso, qualunque sia l'angolo di vista
-  const H=$('stage').getBoundingClientRect().height;
+  const H=(arrowY(),ARY.H);
   const top=Math.max(0,Math.min(H*.95,2*arrowY()-H+padCorr));
   if(Math.abs(top-padTop)>.4){padTop=top;map.setPadding({top,bottom:0,left:0,right:0})}
 }
@@ -2142,7 +2173,7 @@ $('pksim').onclick=async()=>{
 };
 $('pkno').onclick=()=>{pending=null;$('pick').hidden=true;map.getSource('pick').setData({type:'FeatureCollection',features:[]})};
 $('recenter').onclick=recenter;
-window.addEventListener('resize',()=>{map.resize();pad()});
+window.addEventListener('resize',()=>{map.resize();ARY.t=-1e9;pad()});
 
 // ---------- controlli ----------
 function msg(t,ms){const m=$('msg');m.textContent=t;m.hidden=false;clearTimeout(msg.t);if(ms)msg.t=setTimeout(()=>m.hidden=true,ms)}
