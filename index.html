@@ -1377,13 +1377,13 @@ function renderCompass3D(L,matrix){
   const TH=THREE, mc=maplibregl.MercatorCoordinate.fromLngLat(veh,0), s=mc.meterInMercatorCoordinateUnits();
   const terr=!!map.getTerrain(), q=terr?(map.queryTerrainElevation(veh)||0):0; // quota relativa al centro, come la freccia
   const mpp=40075016.686*Math.cos(veh[1]*Math.PI/180)/(512*2**map.getZoom());
-  const R=50*aSize*1.25*mpp, cr=R*.26, b=map.getBearing()*Math.PI/180;
+  const R=50*aSize*1.25*1.45*mpp, cr=R*.2, b=map.getBearing()*Math.PI/180; // anello più ampio
   CMP.root.position.set(0,0,q+.2); CMP.root.scale.set(1,1,1);
   for(const m of [CMP.ring,CMP.fill,CMP.ticks]) m.scale.set(R,R,R);
   // posizione del nord sull'anello (asse y locale verso sud, come le coordinate Mercator)
-  CMP.coinSpin.position.set(0,-R,cr*1.08); CMP.coinSpin.scale.set(cr,cr,cr);
-  CMP.coinSpin.rotation.set(0,0,b); // disco in piedi, asse orizzontale rivolto verso la camera
-  CMP.shadow.position.set(cr*.25,-R+cr*.3,.01); CMP.shadow.scale.set(cr*.95,cr*.45,1);
+  CMP.coinSpin.position.set(0,-R,cr*.26); CMP.coinSpin.scale.set(cr,cr,cr);
+  CMP.coinSpin.rotation.set(0,0,b); CMP.coinSpin.children[0].rotation.set(Math.PI/2,0,0); // disco appoggiato a terra come la freccia, N leggibile verso l'alto dello schermo
+  CMP.shadow.position.set(cr*.12,-R+cr*.16,.01); CMP.shadow.scale.set(cr*1.08,cr*1.08,1);
   const l=new TH.Matrix4().makeTranslation(mc.x,mc.y,0).scale(new TH.Vector3(s,s,s));
   CMP.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(l);
   L.renderer.render(CMP.scene,CMP.cam);
