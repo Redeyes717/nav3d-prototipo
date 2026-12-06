@@ -403,7 +403,7 @@ function buildTraffic(force){
       let near=false; for(let i=0;i<l.length;i+=Math.max(1,l.length>>3)){if(Math.abs(l[i][0]-ref[0])*kx<R&&Math.abs(l[i][1]-ref[1])*ky<R){near=true;break}} if(!near) continue;
       const mid=l[l.length>>1], h=hash(mid[0]*7.7+P.class.length,mid[1]*5.3);
       const lv=trafLevel(cls,h,(cls==='motorway'||cls==='trunk'||cls==='primary')?Imaj:Imin);
-      if(lv<0) continue; // sempre visibile: verde quando la strada è libera
+      if(lv<1) continue; // traffico scorrevole (verde): non disegnato, solo rallentamenti e code
       F.push({type:'Feature',properties:{l:lv},geometry:{type:'LineString',coordinates:l}});
     }
   }
