@@ -334,9 +334,17 @@ let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true},interactive:true});
 
 // ---------- tema notte applicato a qualunque stile ----------
+// nomi e numeri delle strade lungo la linea: molto più distanziati (prima si ripetevano ogni ~250 px)
+function thinRoadLabels(st){
+  for(const l of st.layers){ if(l.type!=='symbol'||!l.layout||l.layout['symbol-placement']!=='line') continue;
+    const shield=/shield|ref/.test(l.id);
+    try{map.setLayoutProperty(l.id,'symbol-spacing',shield?1400:900)}catch(e){}
+    try{map.setLayoutProperty(l.id,'text-padding',shield?40:20)}catch(e){}
+  }
+}
 function nightify(){
   const st=map.getStyle(); const hasExt=st.layers.some(l=>l.type==='fill-extrusion');
-  recolor();
+  recolor(); thinRoadLabels(st);
   if(!hasExt && st.sources.openmaptiles){
     map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,paint:{}});
     styleExt('b3d');
