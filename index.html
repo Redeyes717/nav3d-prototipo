@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://router.project-osrm.org" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://overpass-api.de" crossorigin>
+<link rel="preconnect" href="https://photon.komoot.io" crossorigin>
 <link rel="preconnect" href="https://overpass.private.coffee" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -78,6 +79,23 @@ body.day #stage{background:#eceee8}
 #camalert.close{animation:alertb .7s ease-in-out infinite}
 @keyframes alertb{50%{box-shadow:0 0 0 3px #ff3b4e,0 10px 30px rgba(0,0,0,.45)}}
 .poi{pointer-events:none}.poi span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+#searchbtn{position:absolute;right:14px;top:calc(max(12px,env(safe-area-inset-top)) + 84px);width:56px;height:56px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
+@media(max-width:600px){#searchbtn{top:max(12px,env(safe-area-inset-top))}}
+#search{position:absolute;left:50%;transform:translateX(-50%);top:max(12px,env(safe-area-inset-top));width:min(560px,calc(100% - 24px));padding:8px;z-index:5;display:flex;flex-direction:column;max-height:calc(100% - 24px)}
+#search .srow{display:flex;align-items:center;gap:8px;padding:0 4px 0 10px;color:var(--mute)}
+#sq{flex:1;min-width:0;height:48px;border:0;background:transparent;color:var(--ink);font:600 17px Inter,system-ui,sans-serif;outline:none}
+#sq::-webkit-search-cancel-button{display:none}
+#sclose{min-height:44px;width:44px;padding:0;background:transparent;border:0;font-size:18px;color:var(--mute)}
+#sres{list-style:none;margin:0;padding:0;overflow-y:auto}
+#sres li{display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;cursor:pointer;border-top:1px solid rgba(120,160,255,.1)}
+#sres li:first-child{border-top:0}
+#sres li.on,#sres li:hover{background:rgba(56,214,255,.14)}
+#sres .ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#1a2340;color:var(--route)}
+#sres b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sres span{display:block;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sres .dd{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
+#sres li.note{cursor:default;color:var(--mute);justify-content:center}
+body.day #sres .ic{background:#eef2fa;color:#1484ff}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
@@ -105,6 +123,13 @@ body.day #stage{background:#eceee8}
   </div>
   <div id="turn" class="card"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname" data-i18n="calc_route">Calcolo percorso…</div></div></div>
   <div id="speed" class="card"><div><b id="kmh">0</b><span>km/h</span></div></div>
+  <button id="searchbtn" class="card" data-i18n-aria="search_btn"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  <div id="search" class="card" hidden role="dialog">
+    <div class="srow"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <input id="sq" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" data-i18n-ph="search_ph">
+      <button id="sclose" data-i18n-aria="close">✕</button></div>
+    <ul id="sres" role="listbox"></ul>
+  </div>
   <div id="camalert" class="card" hidden><span class="ci"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2" fill="#fff"/><path d="M17 10l4-2v8l-4-2z" fill="#fff"/><circle cx="10" cy="12" r="2.6" fill="#e0202e"/></svg></span><div><b data-i18n="cam_alert">Autovelox</b> <span id="cama-v"></span><div id="cama-d"></div></div></div>
   <div id="hint" class="card" data-i18n="hint">Pizzica e trascina la mappa, poi tocca il punto di arrivo</div>
   <div id="bar" class="card">
@@ -226,6 +251,7 @@ function applyLang(){
   for(const el of document.querySelectorAll('[data-i18n]')) el.textContent=t(el.dataset.i18n);
   for(const el of document.querySelectorAll('[data-i18n-title]')) el.title=t(el.dataset.i18nTitle);
   for(const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label',t(el.dataset.i18nAria));
+  for(const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder=t(el.dataset.i18nPh);
   for(const el of document.querySelectorAll('[data-k]')) el.textContent=t(el.dataset.k,el.dataset.p?JSON.parse(el.dataset.p):null);
   for(const id in TOGGLES) setToggle(id,TOGGLES[id]);
   $('play').textContent=t(playing?'pause':'play');
@@ -1060,12 +1086,12 @@ function poiTick(){
 }
 
 // ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
-Object.assign(I18N.it,{dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
-Object.assign(I18N.en,{dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
-Object.assign(I18N.fr,{dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
-Object.assign(I18N.de,{dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
-Object.assign(I18N.es,{dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
-Object.assign(I18N.pt,{dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+Object.assign(I18N.it,{search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -1296,6 +1322,53 @@ map.on('load',async()=>{
 });
 map.on('sourcedata',e=>{if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||(e.sourceId==='dem-terrain'&&T3.ready))&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
+// ---------- ricerca indirizzo con risultati mentre si digita (Photon, dati OpenStreetMap) ----------
+let sAbort=null, sTimer=0, sItems=[], sSel=-1;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function openSearch(){$('search').hidden=false;$('searchbtn').hidden=true;$('sq').value='';$('sres').innerHTML='';sItems=[];setTimeout(()=>$('sq').focus(),30)}
+function closeSearch(){$('search').hidden=true;$('searchbtn').hidden=false;if(sAbort)sAbort.abort();$('sq').blur()}
+function sLabel(P){
+  const line1=P.name||[P.street,P.housenumber].filter(Boolean).join(' ')||P.city||'';
+  const road=P.name&&P.street?[P.street,P.housenumber].filter(Boolean).join(' '):'';
+  const line2=[road,[P.postcode,P.city||P.town||P.village||P.district].filter(Boolean).join(' '),P.state,P.country].filter(x=>x&&x!==line1).join(', ');
+  return [line1,line2];
+}
+function renderRes(){
+  const ul=$('sres');
+  ul.innerHTML=sItems.map((it,i)=>`<li role="option" data-i="${i}" class="${i===sSel?'on':''}"><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="10" r="2.5" fill="currentColor"/></svg></span><div style="min-width:0"><b>${esc(it.l1)}</b><span>${esc(it.l2)}</span></div><span class="dd">${esc(it.dd)}</span></li>`).join('');
+}
+async function runSearch(q){
+  if(sAbort) sAbort.abort(); sAbort=new AbortController();
+  const ref=explore?map.getCenter().toArray():veh, pl=['it','en','de','fr'].includes(lang)?lang:'default';
+  const url=`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=${pl}&lat=${ref[1].toFixed(5)}&lon=${ref[0].toFixed(5)}&location_bias_scale=0.4`;
+  try{
+    const r=await fetch(url,{signal:sAbort.signal}); if(!r.ok) throw new Error(r.status);
+    const j=await r.json();
+    sItems=(j.features||[]).map(f=>{const[a,b]=sLabel(f.properties);const p=f.geometry.coordinates;return{p,l1:a,l2:b,dd:fmtD(hav(ref,p))}}).filter(x=>x.l1);
+    sSel=sItems.length?0:-1; renderRes();
+    if(!sItems.length) $('sres').innerHTML=`<li class="note">${esc(t('search_none'))}</li>`;
+  }catch(e){if(e.name!=='AbortError')$('sres').innerHTML=`<li class="note">${esc(t('search_err'))}</li>`}
+}
+function pickResult(i){
+  const it=sItems[i]; if(!it) return; closeSearch();
+  pending=it.p;
+  map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
+  $('pkd').textContent=it.l1+' · '+t('pick_dist',{d:fmtD(hav(veh,pending))});
+  $('pick').hidden=false;
+  explore=true; lastTouch=performance.now(); $('recenter').hidden=false;
+  map.flyTo({center:pending,zoom:16.5,pitch:45,duration:1400,essential:true});
+  setTimeout(()=>scheduleBuild(0),1500);
+}
+$('searchbtn').onclick=openSearch;
+$('sclose').onclick=closeSearch;
+$('sq').oninput=e=>{const q=e.target.value.trim();clearTimeout(sTimer);if(q.length<2){$('sres').innerHTML='';sItems=[];return}sTimer=setTimeout(()=>runSearch(q),220)};
+$('sq').onkeydown=e=>{
+  if(e.key==='Escape'){closeSearch();return}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!sItems.length)return;sSel=(sSel+(e.key==='ArrowDown'?1:-1)+sItems.length)%sItems.length;renderRes();return}
+  if(e.key==='Enter'){e.preventDefault();pickResult(sSel<0?0:sSel)}
+};
+$('sres').onclick=e=>{const li=e.target.closest('li[data-i]');if(li)pickResult(+li.dataset.i)};
+
 map.on('click',e=>{ // scelta destinazione con conferma
   pending=[e.lngLat.lng,e.lngLat.lat];
   map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
