@@ -188,6 +188,9 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <div id="poist" style="font-size:12px;color:var(--mute)" data-k="poi_loading">Servizi: caricamento…</div>
     <label><span data-i18n="dens_l">Densità alberi</span> <span id="densv">40%</span><input id="dens" type="range" autocomplete="off" min="0.05" max="1" step="0.05" value="0.4"></label>
     <button id="treesbtn" class="on" aria-pressed="true"></button>
+    <button id="trafbtn" aria-pressed="false"></button>
+    <label><span data-i18n="tkey_l">Chiave TomTom per il traffico</span><input id="tkey" type="password" autocomplete="off" spellcheck="false" data-i18n-ph="tkey_ph" style="height:44px;border-radius:12px;border:1px solid #2a3760;background:#1a2340;color:var(--ink);padding:0 12px;font:16px Inter,system-ui,sans-serif"></label>
+    <div id="trafst" style="font-size:12px;color:var(--mute)"></div>
     <button id="lmbtn" class="on" aria-pressed="true"></button>
     <button id="shbtn" class="on" aria-pressed="true"></button>
     <button id="round" class="on" aria-pressed="true"></button>
@@ -319,6 +322,25 @@ function nightify(){
   addRounded(map.getStyle());
   recolorExtras();
 }
+// ---------- traffico in tempo reale (TomTom Traffic Flow, tessere raster) ----------
+// La chiave resta solo in questo browser: non viene pubblicata nel codice della pagina.
+let trafOn=false, trafKey=''; try{trafKey=localStorage.getItem('nav3d-tkey')||'';trafOn=localStorage.getItem('nav3d-traffic')==='1'}catch(e){}
+const trafUrl=()=>`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${encodeURIComponent(trafKey)}&tileSize=256&t=${Math.floor(Date.now()/120000)}`;
+function applyTraffic(){
+  const on=trafOn&&!!trafKey;
+  if(on&&!map.getSource('traffic')){
+    map.addSource('traffic',{type:'raster',tiles:[trafUrl()],tileSize:256,minzoom:6,maxzoom:22,attribution:'Traffico © <a href="https://www.tomtom.com">TomTom</a>'});
+    map.addLayer({id:'traffic',type:'raster',source:'traffic',paint:{'raster-opacity':.9,'raster-fade-duration':0}},map.getLayer('route-glow')?'route-glow':'rb0');
+  }
+  if(map.getLayer('traffic')) map.setLayoutProperty('traffic','visibility',on?'visible':'none');
+  setToggle('trafbtn',on);
+  setT('trafst',!trafKey?'traffic_need_key':on?'traffic_live':'traffic_off_st');
+}
+setInterval(()=>{ // le tessere del traffico si aggiornano ogni 2 minuti
+  const src=map.getSource&&map.getSource('traffic'); if(src&&trafOn&&trafKey&&src.setTiles) src.setTiles([trafUrl()]);
+},120000);
+map.on('error',e=>{if(e&&e.sourceId==='traffic'){const st=e.error&&e.error.status;setT('trafst',st===403||st===401?'traffic_bad_key':st===429?'traffic_limit':'traffic_err')}});
+
 // ---------- stile delle strade: contorni più visibili (scelta in anteprima) ----------
 const ROAD_STYLES={
   soft:{day:{casing:'#a3acbd',road:'#ffffff',main:'#ffe7a3',cw:1.0},night:{casing:'#3f4e78',road:'#26324f',main:'#3a4a72',cw:1.0}},
@@ -338,7 +360,7 @@ function scaleW(id,k){ // allarga i contorni moltiplicando i valori della larghe
 }
 function recolor(){
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof|traffic)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -1236,12 +1258,12 @@ function poiTick(){
 }
 
 // ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
-Object.assign(I18N.it,{recent_h:'Destinazioni recenti',recent_none:'Nessuna destinazione recente: cerca un indirizzo',shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
-Object.assign(I18N.en,{recent_h:'Recent destinations',recent_none:'No recent destinations: search for an address',shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
-Object.assign(I18N.fr,{recent_h:'Destinations récentes',recent_none:'Aucune destination récente : recherchez une adresse',shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
-Object.assign(I18N.de,{recent_h:'Letzte Ziele',recent_none:'Keine letzten Ziele: Adresse suchen',shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
-Object.assign(I18N.es,{recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
-Object.assign(I18N.pt,{recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+Object.assign(I18N.it,{trafbtn_on:'Traffico in tempo reale: attivo',trafbtn_off:'Traffico in tempo reale: spento',tkey_l:'Chiave TomTom per il traffico',tkey_ph:'Incolla qui la tua chiave API',traffic_need_key:'Serve una chiave TomTom gratuita (developer.tomtom.com)',traffic_live:'Traffico in tempo reale da TomTom, aggiornato ogni 2 minuti',traffic_off_st:'Traffico spento',traffic_bad_key:'Chiave TomTom non valida',traffic_limit:'Limite gratuito di TomTom raggiunto per oggi',traffic_err:'Traffico non raggiungibile',recent_h:'Destinazioni recenti',recent_none:'Nessuna destinazione recente: cerca un indirizzo',shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{trafbtn_on:'Live traffic: on',trafbtn_off:'Live traffic: off',tkey_l:'TomTom key for traffic',tkey_ph:'Paste your API key here',traffic_need_key:'A free TomTom key is required (developer.tomtom.com)',traffic_live:'Live traffic from TomTom, refreshed every 2 minutes',traffic_off_st:'Traffic off',traffic_bad_key:'Invalid TomTom key',traffic_limit:'TomTom free limit reached for today',traffic_err:'Traffic unavailable',recent_h:'Recent destinations',recent_none:'No recent destinations: search for an address',shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{trafbtn_on:'Trafic en temps réel : activé',trafbtn_off:'Trafic en temps réel : désactivé',tkey_l:'Clé TomTom pour le trafic',tkey_ph:'Collez votre clé API ici',traffic_need_key:'Une clé TomTom gratuite est nécessaire (developer.tomtom.com)',traffic_live:'Trafic en temps réel TomTom, mis à jour toutes les 2 minutes',traffic_off_st:'Trafic désactivé',traffic_bad_key:'Clé TomTom non valide',traffic_limit:'Limite gratuite TomTom atteinte pour aujourd\'hui',traffic_err:'Trafic indisponible',recent_h:'Destinations récentes',recent_none:'Aucune destination récente : recherchez une adresse',shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{trafbtn_on:'Live-Verkehr: an',trafbtn_off:'Live-Verkehr: aus',tkey_l:'TomTom-Schlüssel für Verkehr',tkey_ph:'API-Schlüssel hier einfügen',traffic_need_key:'Ein kostenloser TomTom-Schlüssel ist nötig (developer.tomtom.com)',traffic_live:'Live-Verkehr von TomTom, alle 2 Minuten aktualisiert',traffic_off_st:'Verkehr aus',traffic_bad_key:'Ungültiger TomTom-Schlüssel',traffic_limit:'TomTom-Gratislimit für heute erreicht',traffic_err:'Verkehr nicht verfügbar',recent_h:'Letzte Ziele',recent_none:'Keine letzten Ziele: Adresse suchen',shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{trafbtn_on:'Tráfico en tiempo real: activado',trafbtn_off:'Tráfico en tiempo real: desactivado',tkey_l:'Clave TomTom para el tráfico',tkey_ph:'Pega aquí tu clave API',traffic_need_key:'Se necesita una clave gratuita de TomTom (developer.tomtom.com)',traffic_live:'Tráfico en tiempo real de TomTom, actualizado cada 2 minutos',traffic_off_st:'Tráfico desactivado',traffic_bad_key:'Clave TomTom no válida',traffic_limit:'Límite gratuito de TomTom alcanzado hoy',traffic_err:'Tráfico no disponible',recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{trafbtn_on:'Trânsito em tempo real: ativado',trafbtn_off:'Trânsito em tempo real: desativado',tkey_l:'Chave TomTom para o trânsito',tkey_ph:'Cole aqui a sua chave API',traffic_need_key:'É necessária uma chave TomTom gratuita (developer.tomtom.com)',traffic_live:'Trânsito em tempo real da TomTom, atualizado a cada 2 minutos',traffic_off_st:'Trânsito desativado',traffic_bad_key:'Chave TomTom inválida',traffic_limit:'Limite gratuito da TomTom atingido hoje',traffic_err:'Trânsito indisponível',recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -1608,6 +1630,7 @@ map.on('load',async()=>{
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   map.addLayer({id:'pick-pin',type:'circle',source:'pick',paint:{'circle-radius':11,'circle-color':'#ffb547','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   setMode('sim');
+  $('tkey').value=trafKey; applyTraffic();
   requestAnimationFrame(frame);
   startGps();
   const demo=await getRoute(START,DEMO_END);
@@ -1765,6 +1788,8 @@ $('treesbtn').onclick=()=>{treesOn=!treesOn;setToggle('treesbtn',treesOn);buildT
 $('lmbtn').onclick=()=>{lmOn=!lmOn;setToggle('lmbtn',lmOn);scheduleBuild(0)};
 $('shbtn').onclick=()=>{shadowsOn=!shadowsOn;setToggle('shbtn',shadowsOn);scheduleBuild(0);poiBuildRef=null};
 setInterval(()=>{scheduleBuild(0);poiBuildRef=null},300000); // il Sole si sposta: ombre aggiornate ogni 5 minuti
+$('trafbtn').onclick=()=>{trafOn=!trafOn;try{localStorage.setItem('nav3d-traffic',trafOn?'1':'0')}catch(e){};if(trafOn&&!trafKey){$('tkey').focus()}applyTraffic()};
+$('tkey').onchange=e=>{trafKey=e.target.value.trim();try{localStorage.setItem('nav3d-tkey',trafKey)}catch(err){};if(map.getSource('traffic')){map.removeLayer('traffic');map.removeSource('traffic')}if(trafKey)trafOn=true;applyTraffic()};
 $('round').onclick=()=>{roundOn=!roundOn;setToggle('round',roundOn);applyRound()};
 $('frame').onchange=e=>{$('stage').className=e.target.value;setTimeout(()=>{map.resize();pad()},320)};
 $('restart').onclick=async()=>{if(!route)return;const r0=route[0];setRoute(await getRoute(r0,dest));dTarget=0;firstMatch=true;playing=true;$('play').textContent=t('pause')};
@@ -1782,7 +1807,7 @@ for(const el of document.querySelectorAll('input[type=range]')) el.value=el.defa
 $('theme').value='auto'; $('frame').value='';
 $('fovv').textContent=$('fov').value+'°';
 for(const id in VALFMT) showVal(id);
-for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn','shbtn']) TOGGLES[id]=true;
+for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn','shbtn']) TOGGLES[id]=true; TOGGLES.trafbtn=false;
 applyLang(); $('lang').options[0].textContent=t('lang_auto');
 map.on('styledata',()=>{if(!setMapLang.done&&map.isStyleLoaded()){setMapLang.done=true;setMapLang()}});
 }
