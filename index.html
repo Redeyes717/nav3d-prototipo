@@ -1512,7 +1512,7 @@ function frame(t){
   try{updateSky(dt)}catch(e){}
   if(arrowsOn&&mans.length&&t-lastGlow>50){lastGlow=t; // pulsazione delle frecce di svolta (periodo 1,2 s)
     const ph=(Math.sin(t/1000*Math.PI*2/1.2)+1)/2;
-    try{map.setPaintProperty('man-glow','line-opacity',.35+.6*ph);const dayG=C===THEMES.day;map.setPaintProperty('man-glow-wide','line-color',dayG?'#00b4ff':'#2ec5ff');map.setPaintProperty('man-glow-wide','line-opacity',(dayG?.5:.25)+(dayG?.45:.5)*ph);map.setPaintProperty('man-glow-wide','line-width',(dayG?22:16)+22*ph);map.setPaintProperty('man-glow-wide','line-blur',dayG?12:18);
+    try{map.setPaintProperty('man-glow','line-opacity',.2+.35*ph);const dayG=C===THEMES.day;map.setPaintProperty('man-glow-wide','line-color',dayG?'#00b4ff':'#2ec5ff');map.setPaintProperty('man-glow-wide','line-opacity',(dayG?.3:.25)+.35*ph);const gw=(dayG?26:22)+16*ph;map.setPaintProperty('man-glow-wide','line-width',gw);map.setPaintProperty('man-glow-wide','line-blur',gw);
       map.setPaintProperty('man-3d','fill-extrusion-color',ph>.5?'#ffffff':mixHex('#ffffff','#c9f6ff',(.5-ph)*1.6))}catch(e){}}
   if(t-lastCam>500){lastCam=t;updateCams()}
   if(t-lastPoi>1000){lastPoi=t;poiTick()}
@@ -1559,8 +1559,8 @@ map.on('load',async()=>{
   // alone luminoso pulsante attorno alle frecce di svolta (sotto la freccia, sopra la strada)
   map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
   // alone sopra la freccia, così resta visibile anche di giorno e sopra la linea del percorso
-  map.addLayer({id:'man-glow-wide',type:'line',source:'man',paint:{'line-color':'#2ec5ff','line-width':26,'line-blur':18,'line-opacity':.35}});
-  map.addLayer({id:'man-glow',type:'line',source:'man',paint:{'line-color':'#e9fbff','line-width':8,'line-blur':4,'line-opacity':.7}});
+  map.addLayer({id:'man-glow-wide',type:'line',source:'man',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#2ec5ff','line-width':30,'line-blur':30,'line-opacity':.25}});
+  map.addLayer({id:'man-glow',type:'line',source:'man',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#e9fbff','line-width':8,'line-blur':8,'line-opacity':.4}});
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   map.addLayer({id:'pick-pin',type:'circle',source:'pick',paint:{'circle-radius':11,'circle-color':'#ffb547','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   setMode('sim');
