@@ -1834,16 +1834,21 @@ function placeArrow(){
     compass.style.transform=`translate(${sp.x-60}px,${sp.y-60}px) perspective(320px) rotateX(${tilt}deg) rotate(${-mb}deg) scale(${aSize*1.25})`;
     northSpan.style.transform=`rotate(${mb}deg) rotateX(${-tilt}deg)`;}
   compass.style.display=arrow.style.display;
-  // se nonostante tutto scende troppo (pendii ripidi, zoom molto vicino) sposto il punto di fuga per riportarla su
-  if(!explore&&vis){const bar=$('bar').getBoundingClientRect(),st=$('stage').getBoundingClientRect(),lim=bar.top-st.top-24-50*aSize;
-    if(sp.y>lim){padBoost=Math.min(H*.5,padBoost+(sp.y-lim)*.5);padTop=-1;pad()}else if(padBoost>0&&sp.y<lim-20){padBoost=Math.max(0,padBoost-3);padTop=-1;pad()}}
+  // anello di correzione: la freccia resta SEMPRE alla stessa distanza dal fondo dello schermo, qualunque siano
+  // inclinazione, zoom, angolo di vista, rilievo del terreno o velocità di simulazione
+  if(!explore&&sp.y>-2000&&sp.y<H+2000){const e=sp.y-arrowY();
+    if(Math.abs(e)>.6){padCorr=Math.max(-H,Math.min(H,padCorr-2*e*.85));pad()}}
 }
-let padBoost=0;
-function pad(){ // la freccia (centro della camera) sta sempre poco sopra la barra in basso, qualunque sia l'angolo di vista
+let padCorr=0;
+function arrowY(){ // quota fissa della freccia: distanza costante dal bordo inferiore
   const st=$('stage').getBoundingClientRect(), H=st.height, bar=$('bar').getBoundingClientRect();
-  const barTop=bar.height?bar.top-st.top:H, target=Math.min(H*.68,barTop-50-62*aSize); // margine per le piccole oscillazioni sul rilievo
-  const top=Math.round(Math.max(0,Math.min(H*.8,2*(target-padBoost)-H)));
-  if(Math.abs(top-padTop)>1){padTop=top;map.setPadding({top,bottom:0,left:0,right:0})}
+  const fromBottom=(bar.height?st.bottom-bar.top:0)+50+62*aSize;
+  return Math.max(H*.5,H-fromBottom);
+}
+function pad(){ // la freccia (centro della camera) sta sempre poco sopra la barra in basso, qualunque sia l'angolo di vista
+  const H=$('stage').getBoundingClientRect().height;
+  const top=Math.max(0,Math.min(H*.95,2*arrowY()-H+padCorr));
+  if(Math.abs(top-padTop)>.4){padTop=top;map.setPadding({top,bottom:0,left:0,right:0})}
 }
 
 map.on('load',async()=>{
