@@ -799,8 +799,8 @@ function inset(r,dm){ // restringe verso il baricentro di circa dm metri
   const md=r.reduce((s,q)=>s+Math.hypot(q[0]-c[0],q[1]-c[1]),0)/r.length, s=Math.max(.4,1-dm/md);
   return r.map(q=>[c[0]+(q[0]-c[0])*s,c[1]+(q[1]-c[1])*s]);
 }
-// ---------- dettaglio solo dove serve: in guida entro 1 km, in esplorazione solo con il punto di vista sotto i 100 m ----------
-const NAV_R=1000, EXPLORE_ALT=200;
+// ---------- dettaglio solo dove serve: in guida entro 1,8 km, in esplorazione solo con il punto di vista sotto i 100 m ----------
+const NAV_R=1800, EXPLORE_ALT=200;
 function camAlt(){ // altezza della camera sopra il centro inquadrato, in metri
   const tr=map.transform, mpp=40075016.686*Math.cos(rad(map.getCenter().lat))/(512*2**map.getZoom());
   return (tr.cameraToCenterDistance||0)*mpp*Math.cos(rad(map.getPitch()));
