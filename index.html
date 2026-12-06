@@ -866,6 +866,11 @@ function buildRounded(){
       for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
       if(!isHouse){const ox=(o[0]-c[0])*kx,oy=(o[1]-c[1])*ky;BIG.push({r:outer.map(q=>[q[0]+ox,q[1]+oy]),x:gx,y:gy,R:rad2})} // per scartare tetti di case annidate in edifici
+      if(isHouse){ // casa con tetto a falde: muri, finestre e tetto sono un unico oggetto 3D (disegnato da Three.js)
+        HOUSES.push({ring:outer,o,h,dz:dzLL(toLL(outer,o,kx,ky)),hr,ci,fr:FRh,wall:C.pal[ci]});
+        if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,0,h*bh,SV),o,kx,ky)]}});
+        continue;
+      }
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
         L[3].push({type:'Feature',properties:{h,b:base,t:h,c:ci,dz:dzLL(toLL(outer,o,kx,ky))},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
         if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
@@ -874,8 +879,7 @@ function buildRounded(){
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4&&!isHouse;
       if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
-      if(isHouse) HOUSES.push({ring:outer,o,h,dz,hr,ci,fr:FRh,wall:C.pal[ci]}); // tetto a falde disegnato in 3D (h già dimezzata)
-      else { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
+      { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
       }
@@ -924,7 +928,8 @@ function buildRounded(){
     }
     return true;
   }).map(h=>h.q);
-  roofsFill(c,keep,kx,ky);
+  const kept=new Set(keep); for(const q of HOUSES) q.flat=!kept.has(q); // sovrapposte: casa con tetto piatto, sempre disegnata
+  roofsFill(c,HOUSES,kx,ky);
   {const cache=new Map();for(const f of LM){const c0=f.geometry.coordinates[0],k=c0.length+':'+c0[0][0].toFixed(5)+c0[0][1].toFixed(5);f.properties.dz=dzLL(c0)}}
   map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
@@ -1671,53 +1676,68 @@ function roofTemplate(L,W,pitch){
 function roofsFill(c,H,kx,ky){
   if(!RF.ready) return; const TH=THREE; RF.last=[c,H,kx,ky]; const day=C===THEMES.day; RF.fillDay=day; facadeLight();
   for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];
-  RF.origin=c; if(!H.length){map.triggerRepaint();return}
-  const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
-  // 1° passaggio: un elemento per ogni tetto (rettangolo), con il suo modello pronto
-  const items=[]; let nR=0,nG=0; const cov=terr?extCover():null;
+  RF.origin=c; if(!H.length){RF.items=[];map.triggerRepaint();return}
+  const terr=!!map.getTerrain(), cov=terr?extCover():null;
+  const RP=[],RC=[], WP=[],WC=[], items=[];
+  const TD0=[.925,.816,.749], Wn=C.win, wl=new TH.Color(Wn.lit), wl2=new TH.Color(Wn.lit2), wo=new TH.Color(Wn.off);
+  const tri=(A,P,Cc,a,b,cc,col)=>{for(const v of[a,b,cc]){P.push(v[0],v[1],v[2]);Cc.push(col[0],col[1],col[2])}};
+  const quad=(P,Cc,a,b,cc,d,col)=>{tri(0,P,Cc,a,b,cc,col);tri(0,P,Cc,a,cc,d,col)};
   for(const q of H){
-    const FR=q.fr||footRects(q.ring); if(!FR) continue; const ang=FR.ang, u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]];
-    const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, pitch=Math.round(26+8*q.hr);
-    for(const [s0,s1,t0,t1] of FR.rects){
-      let L=s1-s0,W=t1-t0,a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
-      const sc=(s0+s1)/2, tc=(t0+t1)/2, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1];
-      const ll=q._ll||(q._ll=(()=>{const r=q.ring,n=r.length-1;let x=0,y=0;for(let i=0;i<n;i++){x+=r[i][0];y+=r[i][1]}return[q.o[0]+x/n/kx,q.o[1]+y/n/ky]})()); // baricentro della pianta, come per i muri
-      const tz=terr?extElev(ll,cov):0;
-      const z=q.h*bh+(q.dz||0)+tz, T=roofTemplate(L,W,pitch); items.push({q,T,cx,cy,z,tz,ll,co:Math.cos(a2),si:Math.sin(a2),pitch}); nR+=T.pos.length; nG+=T.gab.length;
+    const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, r=q.ring, n=r.length-1;
+    const ll=q._ll||(q._ll=(()=>{let x=0,y=0;for(let i=0;i<n;i++){x+=r[i][0];y+=r[i][1]}return[q.o[0]+x/n/kx,q.o[1]+y/n/ky]})()); // baricentro, come la mappa per gli edifici
+    const tz=terr?extElev(ll,cov):0, top=tz+q.h*bh+(q.dz||0), bot=tz-(q.dz||0)-3;
+    const wc=new TH.Color(C.pal[q.ci%C.pal.length]), WCOL=[wc.r,wc.g,wc.b];
+    const it={ll,tz,r0:RP.length,w0:WP.length}; items.push(it);
+    // muri: un'unica parete continua lungo la pianta arrotondata, colore di ogni lato con la stessa luce dei palazzi
+    let A=0; for(let i=0;i<n;i++) A+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1]; const sg=A>0?1:-1;
+    for(let i=0;i<n;i++){
+      const a=r[i], b=r[i+1], dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy); if(len<.01) continue;
+      const nE=sg*dy/len, nN=-sg*dx/len, col=facade(WCOL,nE,-nN); // normale esterna (est, sud)
+      const P=(p,z)=>[ox+p[0],-(oy+p[1]),z];
+      quad(WP,WC,P(a,bot),P(b,bot),P(b,top),P(a,top),col);
+      // finestre sui lati lunghi: una ogni ~3 m per piano, appena fuori dal muro
+      if(len>=2.6&&q.h*bh>=2.6){
+        const nw=Math.max(1,Math.floor(len/3)), floors=Math.max(1,Math.floor((q.h*bh-.6)/2.9));
+        for(let f=0;f<floors;f++)for(let k=0;k<nw;k++){
+          const t=(k+.5)/nw, cx=a[0]+dx*t+nE*.05, cy=a[1]+dy*t+nN*.05, ux=dx/len*.42, uy=dy/len*.42, z0=tz+1.1+f*2.9, z1=z0+1.05;
+          if(z1>top-.5) continue;
+          const hh=hash(q.o[0]*31+i*7+k,q.o[1]*17+f*3), wcl=day?wo:(hh<.45?wl:hh<.6?wl2:wo);
+          const wcol=[wcl.r,wcl.g,wcl.b], p1=[ox+cx-ux,-(oy+cy-uy)], p2=[ox+cx+ux,-(oy+cy+uy)];
+          quad(WP,WC,[p1[0],p1[1],z0],[p2[0],p2[1],z0],[p2[0],p2[1],z1],[p1[0],p1[1],z1],wcol);
+        }
+      }
     }
+    const FR=q.flat?null:(q.fr||footRects(r));
+    if(!FR){ // tetto piatto (case sovrapposte ad altri edifici)
+      const pts=r.slice(0,n).map(p=>new TH.Vector2(p[0],p[1])), tr=TH.ShapeUtils.triangulateShape(pts,[]);
+      const ri=Math.floor(hash(q.o[0]*5.3+1,q.o[1]*4.1+9)*ROOF_N)%ROOF_N, rc=new TH.Color(day?ROOF_DAY[ri]:'#2a3048'), cc=[rc.r,rc.g,rc.b];
+      for(const t of tr) tri(0,WP,WC,...t.map(k=>[ox+pts[k].x,-(oy+pts[k].y),top+.02]),cc);
+    } else {
+      const ang=FR.ang, u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]], pitch=Math.round(26+8*q.hr);
+      for(const [s0,s1,t0,t1] of FR.rects){
+        let L=s1-s0,W=t1-t0,a2=ang; if(W>L){[L,W]=[W,L];a2=ang+Math.PI/2}
+        const sc=(s0+s1)/2, tc=(t0+t1)/2, cx=ox+sc*u[0]+tc*v[0], cy=oy+sc*u[1]+tc*v[1], co=Math.cos(a2), si=Math.sin(a2), T=roofTemplate(L,W,pitch);
+        const dirW=(lx,ly)=>[lx*co-ly*si,-(lx*si+ly*co)];
+        const FX=[facade(WCOL,...dirW(1,0)),facade(WCOL,...dirW(-1,0)),facade(WCOL,...dirW(0,1)),facade(WCOL,...dirW(0,-1))]; FX.push(FX[2].map((v,k)=>(v+FX[3][k])/2));
+        const TD=ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length], P=T.pos;
+        for(let j=0;j<P.length;j+=3){
+          const x=P[j],y=P[j+1],k=(j/9)|0; RP.push(cx+x*co-y*si,-(cy+x*si+y*co),P[j+2]+top);
+          if(day){const f=T.fday[k];RC.push(Math.min(1,TD0[0]*TD[0]*f),Math.min(1,TD0[1]*TD[1]*f),Math.min(1,TD0[2]*TD[2]*f))}
+          else{const cc=FX[T.cls[k]];RC.push(cc[0],cc[1],cc[2])}
+        }
+        const G=T.gab; for(let j=0;j<G.length;j+=3){const x=G[j],y=G[j+1],cc=FX[T.gside[(j/9)|0]];WP.push(cx+x*co-y*si,-(cy+x*si+y*co),G[j+2]+top);WC.push(cc[0],cc[1],cc[2])}
+        if(q.hr>.45&&T.L>5){ // comignolo
+          const ch=[.62,.47,.38], bx=cx+T.L*.22*co, by=cy+T.L*.22*si, z0=top+T.W*.18*Math.tan(pitch*Math.PI/180), sx=.33,sz=2.1;
+          const V=(x,y,zz)=>[bx+x*co-y*si,-(by+x*si+y*co),zz], p=[V(-sx,-sx,z0),V(sx,-sx,z0),V(sx,sx,z0),V(-sx,sx,z0),V(-sx,-sx,z0+sz),V(sx,-sx,z0+sz),V(sx,sx,z0+sz),V(-sx,sx,z0+sz)];
+          for(const f of[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]]) quad(WP,WC,p[f[0]],p[f[1]],p[f[2]],p[f[3]],ch);
+        }
+      }
+    }
+    it.r1=RP.length; it.w1=WP.length;
   }
-  // 2° passaggio: tutto in array tipizzati già della misura giusta (niente push, niente oggetti temporanei)
-  const RP=new Float32Array(nR), RC=new Float32Array(nR), WP=[], WC=[];
-  const GP=new Float32Array(nG), GC=new Float32Array(nG);
-  let pr=0,pg=0;
-  for(const it of items){
-    const {q,T,cx,cy,z,co,si}=it, P=T.pos; it.r0=pr; it.g0=pg; it.w0=WP.length;
-    const wc=new TH.Color(q.ci!=null?C.pal[q.ci%C.pal.length]:q.wall), WCOL=[wc.r,wc.g,wc.b];
-    const dirW=(lx,ly)=>[lx*co-ly*si,-(lx*si+ly*co)];
-    const FX=[facade(WCOL,...dirW(1,0)),facade(WCOL,...dirW(-1,0)),facade(WCOL,...dirW(0,1)),facade(WCOL,...dirW(0,-1))]; FX.push(FX[2].map((v,k)=>(v+FX[3][k])/2));
-    const TD=ROOF_TINT[Math.floor(q.hr*ROOF_TINT.length)%ROOF_TINT.length];
-    for(let j=0;j<P.length;j+=3){
-      const x=P[j],y=P[j+1]; RP[pr]=cx+x*co-y*si; RP[pr+1]=-(cy+x*si+y*co); RP[pr+2]=P[j+2]+z;
-      const k=(j/9)|0;
-      if(day){const f=T.fday[k];RC[pr]=Math.min(1,.925*TD[0]*f);RC[pr+1]=Math.min(1,.816*TD[1]*f);RC[pr+2]=Math.min(1,.749*TD[2]*f)} // pastello #ecd0bf
-      else{const cc=FX[T.cls[k]];RC[pr]=cc[0];RC[pr+1]=cc[1];RC[pr+2]=cc[2]} // notte: colore esatto della facciata sottostante
-      pr+=3;
-    }
-    const G=T.gab; // timpani: colore esatto della facciata su cui poggiano
-    for(let j=0;j<G.length;j+=3){const x=G[j],y=G[j+1],cc=FX[T.gside[(j/9)|0]];GP[pg]=cx+x*co-y*si;GP[pg+1]=-(cy+x*si+y*co);GP[pg+2]=G[j+2]+z;GC[pg]=cc[0];GC[pg+1]=cc[1];GC[pg+2]=cc[2];pg+=3}
-    it.r1=pr; it.g1=pg;
-    if(q.hr>.45&&T.L>5){ // comignolo
-      const ch=[.62,.47,.38], bx=cx+T.L*.22*co, by=cy+T.L*.22*si, z0=z+T.W*.18*Math.tan(it.pitch*Math.PI/180), sx=.33,sz=2.1;
-      const V=(x,y,zz)=>[bx+x*co-y*si,-(by+x*si+y*co),zz], p=[V(-sx,-sx,z0),V(sx,-sx,z0),V(sx,sx,z0),V(-sx,sx,z0),V(-sx,-sx,z0+sz),V(sx,-sx,z0+sz),V(sx,sx,z0+sz),V(-sx,sx,z0+sz)];
-      for(const f of[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7]])for(const i of[0,1,2,0,2,3]){const v3=p[f[i]];WP.push(v3[0],v3[1],v3[2]);WC.push(ch[0],ch[1],ch[2])}
-    }
-  }
-  const mk=(P,Cc,U,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(P,3));g.setAttribute('color',new TH.BufferAttribute(Cc,3));if(U)g.setAttribute('uv',new TH.BufferAttribute(U,2));const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m)};
-  for(let i=0;i<items.length;i++) items[i].w1=i+1<items.length?items[i+1].w0:WP.length;
-  mk(RP,RC,null,RF.roofMat); RF.gRoof=RF.meshes[RF.meshes.length-1].geometry;
-  RF.gGab=null; if(GP.length){mk(GP,GC,null,RF.wallMat);RF.gGab=RF.meshes[RF.meshes.length-1].geometry}
-  RF.gCh=null; if(WP.length){mk(new Float32Array(WP),new Float32Array(WC),null,RF.wallMat);RF.gCh=RF.meshes[RF.meshes.length-1].geometry}
-  RF.items=items; RF.terr=terr;
+  const mk=(P,Cc,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m);return g};
+  RF.gRoof=RP.length?mk(RP,RC,RF.roofMat):null; RF.gWall=WP.length?mk(WP,WC,RF.wallMat):null;
+  RF.items=items;
   roofTheme(); map.triggerRepaint();
 }
 // quota del terreno esattamente come la usa la mappa per alzare i muri: il rilievo del riquadro (tessera) in cui la casa
@@ -1734,16 +1754,14 @@ function extElev(ll,cov){
 }
 // la quota del terreno sotto ogni casa cambia quando arrivano tessere del rilievo più dettagliate (soprattutto lontano):
 // i muri della mappa si aggiornano da soli, i tetti li ricalcoliamo qui, così restano sempre appoggiati sulle pareti
-function roofsReZ(){
+function roofsReZ(){ // la casa intera (muri, finestre, tetto) segue la quota del terreno usata dalla mappa
   if(!RF.items||!RF.items.length||!map.getTerrain()) return; const cov=extCover(); let ch=false;
-  const R=RF.gRoof&&RF.gRoof.attributes.position.array, G=RF.gGab&&RF.gGab.attributes.position.array, W=RF.gCh&&RF.gCh.attributes.position.array;
-  for(const it of RF.items){ const nt=extElev(it.ll,cov), d=nt-it.tz; if(Math.abs(d)<.05) continue;
-    it.tz=nt; ch=true;
+  const R=RF.gRoof&&RF.gRoof.attributes.position.array, W=RF.gWall&&RF.gWall.attributes.position.array;
+  for(const it of RF.items){ const nt=extElev(it.ll,cov), d=nt-it.tz; if(Math.abs(d)<.05) continue; it.tz=nt; ch=true;
     if(R) for(let i=it.r0+2;i<it.r1;i+=3) R[i]+=d;
-    if(G) for(let i=it.g0+2;i<it.g1;i+=3) G[i]+=d;
     if(W) for(let i=it.w0+2;i<it.w1;i+=3) W[i]+=d;
   }
-  if(ch){for(const g of[RF.gRoof,RF.gGab,RF.gCh]) if(g) g.attributes.position.needsUpdate=true; map.triggerRepaint()}
+  if(ch){for(const g of[RF.gRoof,RF.gWall]) if(g) g.attributes.position.needsUpdate=true; map.triggerRepaint()}
 }
 setInterval(()=>{try{roofsReZ()}catch(e){}},700);
 function renderRoofs(L,matrix){
