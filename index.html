@@ -336,10 +336,10 @@ const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.o
 // ---------- tema notte applicato a qualunque stile ----------
 // nomi e numeri delle strade lungo la linea: molto più distanziati (prima si ripetevano ogni ~250 px)
 function thinRoadLabels(st){
-  for(const l of st.layers){ if(l.type!=='symbol'||!l.layout||l.layout['symbol-placement']!=='line') continue;
-    const shield=/shield|ref/.test(l.id);
-    try{map.setLayoutProperty(l.id,'symbol-spacing',shield?1400:900)}catch(e){}
-    try{map.setLayoutProperty(l.id,'text-padding',shield?40:20)}catch(e){}
+  for(const l of st.layers){ if(l.type!=='symbol'||!l.layout||!JSON.stringify(l.layout['symbol-placement']||'').includes('line')) continue; // anche i cartelli SS/SR (posizionamento con espressione)
+    const shield=/shield/.test(l.id); if(/one_way/.test(l.id)) continue;
+    try{map.setLayoutProperty(l.id,'symbol-spacing',shield?2500:900)}catch(e){}
+    try{map.setLayoutProperty(l.id,shield?'icon-padding':'text-padding',shield?60:20)}catch(e){}
   }
 }
 function nightify(){
