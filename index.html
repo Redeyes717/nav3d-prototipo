@@ -154,6 +154,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <button id="gpsbtn" data-i18n="use_pos">Usa la mia posizione</button>
     <label><span data-i18n="screen">Schermo</span><select id="frame"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label><span data-i18n="pitch_l">Inclinazione camera</span> <input id="pitch" type="range" min="40" max="80" value="66"></label>
+    <label><span data-i18n="fov_l">Angolo di vista</span> <span id="fovv">37°</span><input id="fov" type="range" min="15" max="60" step="1" value="37"></label>
     <label><span data-i18n="zoom_l">Zoom</span> <input id="zoom" type="range" min="15" max="21.5" step=".1" value="18.4"></label>
     <label><span data-i18n="rw_l">Larghezza percorso</span> <span id="rwv">11 px</span><input id="rwsl" type="range" min="1" max="36" step="1" value="11"></label>
     <label><span data-i18n="asz_l">Dimensione freccia</span> <input id="asz" type="range" min="0.3" max="1.5" step="0.05" value="0.65"></label>
@@ -1120,12 +1121,12 @@ function poiTick(){
 }
 
 // ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
-Object.assign(I18N.it,{bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
-Object.assign(I18N.en,{bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
-Object.assign(I18N.fr,{bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
-Object.assign(I18N.de,{bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
-Object.assign(I18N.es,{bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
-Object.assign(I18N.pt,{bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+Object.assign(I18N.it,{fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -1513,6 +1514,7 @@ $('stop').onclick=stopSim;
 $('cfg').onclick=()=>{const o=$('panel').classList.toggle('open');$('cfg').setAttribute('aria-expanded',o);$('hs').style.display=o?'none':'';$('cfg').classList.toggle('on',o)};
 $('rwsl').oninput=e=>{rwPx=+e.target.value;applyRouteWidth()};
 $('asz').oninput=e=>{aSize=+e.target.value;applyRouteWidth()};
+$('fov').oninput=e=>{const v=+e.target.value;$('fovv').textContent=v+'°';try{map.transform.fov=v;map.triggerRepaint()}catch(err){}}; // campo visivo verticale della camera: più largo = prospettiva più accentuata
 $('pitch').oninput=e=>pitch=+e.target.value;
 $('zoom').oninput=e=>zoom=+e.target.value;
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
