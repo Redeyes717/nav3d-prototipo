@@ -985,7 +985,7 @@ function buildRounded(){
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
   map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
-  sigFill(c,BR); buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
+  sigFill(c,BR); bridgeFill(c,Math.min(BR,1500)); buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 // tetti: tinte pastello molto tenui (marrone, grigio, beige, verde, terracotta, ardesia)
@@ -1901,7 +1901,7 @@ function t3Layer(){
       const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,treePersp(new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false})),6000);
       T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
       this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
-      buildCompass3D(this); buildRoofScene(); buildSigScene();
+      buildCompass3D(this); buildRoofScene(); buildSigScene(); buildBridgeScene();
       T3.ready=true; t3Theme(); scheduleBuild(0);
     },
     render(gl,matrix){
@@ -1915,9 +1915,67 @@ function t3Layer(){
       }
       renderRoofs(this,matrix);
       renderSig(this,matrix);
+      renderBridges(this,matrix);
       renderCompass3D(this,matrix);
       try{map.painter.context.setDirty()}catch(e){} // la mappa riapplica il suo stato WebGL dopo Three.js
     }};
+}
+// ---------- ponti e cavalcavia 3D (strade OpenStreetMap con brunnel=bridge): parapetti, fascia laterale e piloni ----------
+const BRG={ready:false,origin:null,last:null,style:'C'}; // stile scelto: ringhiera blu
+const BRG_W={motorway:12,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5,track:3.5,path:2.5,rail:5,transit:5};
+function buildBridgeScene(){
+  const TH=THREE; BRG.scene=new TH.Scene(); BRG.cam=new TH.Camera();
+  BRG.mat=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide});
+  BRG.ready=true; if(BRG.last) bridgeFill(...BRG.last);
+}
+function bridgeFill(c,R){
+  BRG.last=[c,R]; if(!BRG.ready) return; const TH=THREE;
+  if(BRG.mesh){BRG.scene.remove(BRG.mesh);BRG.mesh.geometry.dispose();BRG.mesh=null}
+  let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation',filter:['==',['get','brunnel'],'bridge']})}catch(e){}
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day, sty=BRG.style;
+  const PAL={A:{par:day?'#f4f5f8':'#5a6488',fas:day?'#c9ced8':'#2c3554',pil:day?'#b7bdc9':'#252d48'},
+             B:{par:day?'#d8c4a6':'#5b5468',fas:day?'#c2a888':'#3b3548',pil:day?'#b39a7a':'#2f2a3a'},
+             C:{par:day?'#3d8eff':'#4f8fe8',fas:day?'#dfe4ec':'#2c3554',pil:day?'#cfd5df':'#252d48'}}[sty]||{};
+  const col=h=>{const k=new TH.Color(h);return[k.r,k.g,k.b]}, cPar=col(PAL.par), cFas=col(PAL.fas), cPil=col(PAL.pil);
+  const P=[],Cc=[], quad=(a,b,cc,d,k)=>{for(const v of[a,b,cc,a,cc,d]){P.push(v[0],v[1],v[2]);Cc.push(k[0],k[1],k[2])}};
+  const box=(x0,y0,z0,x1,y1,z1,w,h,k)=>{ // trave da (x0,y0) a (x1,y1), larghezza w, da quota z a z+h
+    const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=-dy/l*w/2,ny=dx/l*w/2;
+    const A=[x0+nx,y0+ny],B=[x1+nx,y1+ny],Cq=[x1-nx,y1-ny],D=[x0-nx,y0-ny], T=p=>[p[0],-p[1]];
+    const v=(p,z)=>[...T(p),z];
+    quad(v(A,z0),v(B,z1),v(B,z1+h),v(A,z0+h),k); quad(v(D,z0),v(Cq,z1),v(Cq,z1+h),v(D,z0+h),k);
+    quad(v(A,z0+h),v(B,z1+h),v(Cq,z1+h),v(D,z0+h),k); quad(v(A,z0),v(D,z0),v(D,z0+h),v(A,z0+h),k); quad(v(B,z1),v(Cq,z1),v(Cq,z1+h),v(B,z1+h),k)};
+  const seen=new Set(); let nSeg=0;
+  for(const f of fs){ const cls=f.properties.class, W=BRG_W[cls]; if(!W) continue;
+    const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
+    for(const ln of lines){ const key=cls+JSON.stringify(ln[0])+ln.length; if(seen.has(key)) continue; seen.add(key);
+      const pts=ln.map(p=>{const x=(p[0]-c[0])*kx,y=(p[1]-c[1])*ky; let z=0; if(terr){const e=map.queryTerrainElevation(p);z=e==null?0:e+base} return [x,y,z]})
+        .filter(p=>Math.abs(p[0])<R&&Math.abs(p[1])<R); if(pts.length<2) continue;
+      let acc=0;
+      for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy); if(l<.5) continue; nSeg++;
+        const ox=-dy/l*(W/2+.2), oy=dx/l*(W/2+.2);
+        for(const sd of[1,-1]){ // parapetti sui due lati
+          if(sty==='C'){ // ringhiera: corrimano blu + montanti
+            box(a[0]+ox*sd,a[1]+oy*sd,a[2]+1.0,b[0]+ox*sd,b[1]+oy*sd,b[2]+1.0,.18,.16,cPar);
+            for(let t=0;t<l;t+=2.2){const q=t/l,x=a[0]+dx*q+ox*sd,y=a[1]+dy*q+oy*sd,z=a[2]+(b[2]-a[2])*q;box(x,y,z,x+dx/l*.12,y+dy/l*.12,z,.12,1.05,cPar)}
+          } else box(a[0]+ox*sd,a[1]+oy*sd,a[2]+.05,b[0]+ox*sd,b[1]+oy*sd,b[2]+.05,.38,sty==='B'?.85:.95,cPar);
+          // fascia laterale sotto il piano stradale
+          const fx=-dy/l*(W/2+.38), fy=dx/l*(W/2+.38);
+          box(a[0]+fx*sd,a[1]+fy*sd,a[2]-1.3,b[0]+fx*sd,b[1]+fy*sd,b[2]-1.3,.08,1.35,cFas);
+        }
+        acc+=l;
+      }
+    }
+  }
+  BRG.origin=c;
+  if(P.length){const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));
+    BRG.mesh=new TH.Mesh(g,BRG.mat);BRG.mesh.frustumCulled=false;BRG.scene.add(BRG.mesh)}
+  map.triggerRepaint();
+}
+function renderBridges(L,matrix){
+  if(!BRG.ready||!BRG.origin||!BRG.mesh) return; const TH=THREE;
+  const mc=maplibregl.MercatorCoordinate.fromLngLat(BRG.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
+  BRG.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
+  L.renderer.render(BRG.scene,BRG.cam);
 }
 // ---------- semafori 3D stile cartone (dati OpenStreetMap: highway=traffic_signals) ----------
 const SIG={list:new Map(),dirty:false,ready:false,origin:null,last:null};
