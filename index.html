@@ -47,13 +47,14 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 #turn{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;display:flex;gap:14px;align-items:center;padding:12px 18px 12px 12px;max-width:min(560px,calc(100% - 150px))}
 #turn>div:last-child{min-width:0}
 /* nome della via che stai percorrendo, in basso al centro sopra i pulsanti: pillola scura con bordo e testo blu */
-#street{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);max-width:min(70vw,560px);
+#street{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);max-width:min(70vw,560px);transition:bottom .2s;
   padding:5px 22px 6px;border-radius:999px;border:3px solid #2f86ff;background:rgba(12,22,42,.78);color:#3d8eff;font-weight:700;font-size:22px;letter-spacing:.2px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)} /* il testo resta dentro il riquadro */
 #turn .ic{flex:none;width:58px;height:58px;border-radius:14px;background:linear-gradient(160deg,#1fb8ff,#0a6fd6);display:grid;place-items:center}
 #turn .d{font-size:28px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
 #turn .s{color:var(--mute);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25} /* indicazione lunga: va a capo (max 2 righe) invece di uscire */
-#bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:0;flex-wrap:wrap;pointer-events:none}#bar>*{pointer-events:auto}#bar .sp{pointer-events:none}
+#bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;padding:0;flex-wrap:nowrap;pointer-events:none}
+#btns{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;align-content:flex-start;gap:8px;max-width:215px;margin-left:auto} /* pulsanti su 2 file: sotto Simula/Stop/Grafica, sopra Pausa ×1 ⏭ */#bar>*{pointer-events:auto}#bar .sp{pointer-events:none}
 .kv{display:flex;flex-direction:column;padding:0 10px;min-width:64px}
 .kv b{font-size:22px;font-weight:800;white-space:nowrap}.kv span{font-size:12px;color:var(--mute)}
 .kv.eta b{color:var(--accent)}
@@ -183,12 +184,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <div class="kv"><b id="rem">--</b><span>min</span></div>
     <div class="kv"><b id="km">--</b><span>km</span></div></div>
     <div class="sp"></div>
-    <button id="simbtn" data-i18n="sim" data-i18n-title="sim_title">Simula</button>
-    <button id="play">Pausa</button>
-    <button id="mult" data-i18n-aria="sim_speed">×1</button>
-    <button id="skipman" data-i18n-aria="skip_man" data-i18n-title="skip_man"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z" fill="currentColor"/><rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor"/></svg></button>
-    <button id="stop" data-i18n="stop">Stop</button>
-    <button id="cfg" aria-expanded="false" data-i18n="cfg">Grafica</button>
+    <div id="btns"><button id="simbtn" data-i18n="sim" data-i18n-title="sim_title">Simula</button><button id="stop" data-i18n="stop">Stop</button><button id="cfg" aria-expanded="false" data-i18n="cfg">Grafica</button><button id="play">Pausa</button><button id="mult" data-i18n-aria="sim_speed">×1</button><button id="skipman" data-i18n-aria="skip_man" data-i18n-title="skip_man"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z" fill="currentColor"/><rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor"/></svg></button></div>
   </div>
   <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" autocomplete="off" min="0.2" max="3" step="0.1" value="1" data-i18n-aria="hs_aria"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <button id="recenter" class="card" hidden data-i18n="recenter">Ricentra</button>
@@ -2154,10 +2150,18 @@ let padCorr=0, padErr=0, ARY={t:-1e9,v:0,H:0};
 function arrowY(){ // misure dello schermo lette al massimo ogni mezzo secondo (leggerle a ogni fotogramma rallenta)
   const now=performance.now(); if(now-ARY.t<500) return ARY.v; ARY.t=now; ARY.v=arrowY_(); ARY.H=$('stage').getBoundingClientRect().height; return ARY.v;
 }
+function placeStreet(st){ // nome della via nella fila in basso, tra orari e pulsanti; se non c'è spazio sale sopra la fila
+  const e=$('street'); if(!e||e.hidden) return;
+  const sr=$('stats').getBoundingClientRect(), br=$('btns').getBoundingClientRect(), cx=st.left+st.width/2;
+  const half=Math.min(cx-sr.right, br.width?br.left-cx:1e9)-14, statsH=sr.height||64, sb=parseFloat(getComputedStyle($('bar')).bottom)||12;
+  if(half*2>=170){e.style.maxWidth=Math.min(560,half*2)+'px'; e.style.bottom=(sb+Math.max(0,(statsH-e.offsetHeight)/2))+'px'}
+  else{e.style.maxWidth=''; e.style.bottom=(sb+statsH+10)+'px'}
+}
 function arrowY_(){ // quota fissa della freccia: distanza costante dal bordo inferiore
-  const st=$('stage').getBoundingClientRect(), H=st.height, bar=$('bar').getBoundingClientRect();
-  const sEl=$('street'), sh=sEl&&!sEl.hidden?sEl.getBoundingClientRect().height+12:0; // spazio per il nome della via
-  const fromBottom=(bar.height?st.bottom-bar.top:0)+50+62*aSize+sh;
+  const st=$('stage').getBoundingClientRect(), H=st.height; placeStreet(st);
+  const sr=$('stats').getBoundingClientRect(), sEl=$('street');
+  let top=sr.height?sr.top:st.bottom; if(sEl&&!sEl.hidden) top=Math.min(top,sEl.getBoundingClientRect().top); // la freccia sta sopra la fila in basso (e sopra il nome della via)
+  const fromBottom=st.bottom-top+50+62*aSize;
   return Math.max(H*.5,H-fromBottom);
 }
 function padTopNow(){const y=arrowY(),H=ARY.H; return Math.max(0,Math.min(H*.95,2*y-H+padCorr))}
