@@ -44,10 +44,11 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 @keyframes pulse{0%{opacity:.55;transform:scale(.6)}100%{opacity:0;transform:scale(1.6)}}
 /* HUD */
 .card{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(120,160,255,.14);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
-#turn{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;display:flex;gap:14px;align-items:center;padding:12px 18px 12px 12px;max-width:min(440px,calc(100% - 24px))}
+#turn{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;display:flex;gap:14px;align-items:center;padding:12px 18px 12px 12px;max-width:min(560px,calc(100% - 150px))}
+#turn>div:last-child{min-width:0} /* il testo resta dentro il riquadro */
 #turn .ic{flex:none;width:58px;height:58px;border-radius:14px;background:linear-gradient(160deg,#1fb8ff,#0a6fd6);display:grid;place-items:center}
 #turn .d{font-size:28px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
-#turn .s{color:var(--mute);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#turn .s{color:var(--mute);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25} /* indicazione lunga: va a capo (max 2 righe) invece di uscire */
 #bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:0;flex-wrap:wrap;pointer-events:none}#bar>*{pointer-events:auto}#bar .sp{pointer-events:none}
 .kv{display:flex;flex-direction:column;padding:0 10px;min-width:64px}
 .kv b{font-size:22px;font-weight:800;white-space:nowrap}.kv span{font-size:12px;color:var(--mute)}
