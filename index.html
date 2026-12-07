@@ -988,7 +988,7 @@ async function getRoute(from,to){
   }
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
-const MAN_PITCH=28, MAN_ZOOM_OUT=.75, MAN_BEFORE=220, MAN_FULL=80, MAN_AFTER=25;
+const MAN_PITCH=90, MAN_ZOOM_OUT=Math.log2(1.4), /* in svolta: solo zoom out del 40% (inquadratura 1,4 volte più ampia), inclinazione invariata */ MAN_BEFORE=220, MAN_FULL=80, MAN_AFTER=25;
 const isMan=s=>s.type!=='depart'&&s.type!=='arrive'&&(/left|right|uturn/.test(s.mod)||s.type==='roundabout'||s.type==='rotary');
 function arrowPoly(s0,s1){ // poligono freccia in metri locali lungo il percorso, poi in lng/lat
   const o=ptAt(s0), kx=111320*Math.cos(rad(o[1])), ky=110540;
