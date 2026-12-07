@@ -1140,7 +1140,7 @@ function turnIcon(s){
 const fmtD=m=>m>=1000?nf1.format(m/1000)+' km':(m>=100?Math.round(m/10)*10:Math.max(0,Math.round(m)))+' m';
 let lastTurnKey='';
 function hud(){
-  tunnelCheck();
+  tunnelCheck(); junctionUpdate();
   $('hint').hidden=!!route; // il suggerimento compare solo quando non stai navigando
   $('simbtn').style.display=route&&!(mode==='sim'&&playing&&!arrived)?'':'none';
   if(!route){
@@ -1901,7 +1901,7 @@ function t3Layer(){
       const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,treePersp(new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false})),6000);
       T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
       this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
-      buildCompass3D(this); buildRoofScene(); buildSigScene(); buildBridgeScene();
+      buildCompass3D(this); buildRoofScene(); buildSigScene(); buildBridgeScene(); buildJunctionScene();
       T3.ready=true; t3Theme(); scheduleBuild(0);
     },
     render(gl,matrix){
@@ -1916,9 +1916,82 @@ function t3Layer(){
       renderRoofs(this,matrix);
       renderSig(this,matrix);
       renderBridges(this,matrix);
+      renderJunction(this,matrix);
       renderCompass3D(this,matrix);
       try{map.painter.context.setDirty()}catch(e){} // la mappa riapplica il suo stato WebGL dopo Three.js
     }};
+}
+// ---------- svincoli 3D a più livelli (stile B: carreggiate semitrasparenti, bordo colorato per livello, ombre) ----------
+// compaiono avvicinandosi a una manovra in un incrocio con strade su più livelli; il percorso è pieno, in blu
+const JV={ready:false,key:null,origin:null,alpha:0,has:false};
+const JV_LV=7, JV_R=380, JV_W={motorway:11,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5};
+function buildJunctionScene(){
+  const TH=THREE; JV.scene=new TH.Scene(); JV.cam=new TH.Camera();
+  JV.mFill=new TH.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.62,side:TH.DoubleSide,depthWrite:false});
+  JV.mRoute=new TH.MeshBasicMaterial({color:0x1484ff,transparent:true,opacity:.95,side:TH.DoubleSide,depthWrite:false});
+  JV.mEdge=new TH.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95});
+  JV.mShadow=new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.16,depthWrite:false});
+  JV.ready=true;
+}
+function junctionBuild(at){
+  const TH=THREE, c=ptAt(at), kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day;
+  for(const m of JV.meshes||[]){JV.scene.remove(m);m.geometry.dispose()} JV.meshes=[]; JV.has=false; JV.origin=c;
+  let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'})}catch(e){}
+  const L2=(p)=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky];
+  // tratti di strada vicini alla manovra, con il loro livello (layer OSM; ponte senza layer = 1)
+  const segs=[], seen=new Set();
+  for(const f of fs){ const P=f.properties, W=JV_W[P.class]; if(!W||P.brunnel==='tunnel') continue;
+    const lvl=Math.max(0,Math.min(3,+P.layer||(P.brunnel==='bridge'?1:0)));
+    const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
+    for(const ln of lines){ const k=P.class+lvl+JSON.stringify(ln[0])+ln.length; if(seen.has(k)) continue; seen.add(k);
+      const pts=ln.map(L2); if(!pts.some(q=>Math.hypot(q[0],q[1])<JV_R)) continue; segs.push({pts,ll:ln,W:W*.9,lvl}) } }
+  if(!segs.some(s=>s.lvl>0)) return; // incrocio a raso: niente vista 3D
+  // estremi di un tratto sollevato: se non toccano un altro tratto sollevato, la rampa scende a terra in 60 m
+  const ends=new Map(); const ek=q=>Math.round(q[0])+','+Math.round(q[1]);
+  for(const s of segs) if(s.lvl>0) for(const q of[s.pts[0],s.pts[s.pts.length-1]]){const k=ek(q);ends.set(k,(ends.get(k)||0)+1)}
+  // tratti percorsi dal percorso (per colorarli pieni in blu)
+  const rp=[]; {const i0=idxAt(Math.max(0,at-JV_R)),i1=idxAt(Math.min(total,at+JV_R)); for(let i=i0;i<=i1+1&&i<route.length;i++) rp.push(L2(route[i]))}
+  const nearRoute=(q)=>{let b=1e9;for(let i=0;i<rp.length-1;i++){const a=rp[i],bb=rp[i+1],dx=bb[0]-a[0],dy=bb[1]-a[1],L=dx*dx+dy*dy||1;let t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L;t=t<0?0:t>1?1:t;b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b};
+  const sv=shadowOK()?shadowVec():[-.55,-.35];
+  const F=[],FC=[],RT=[],E=[],EC=[],SH=[];
+  const lvCol=[new TH.Color(day?0x9ec2ff:0x7fa6e6),new TH.Color(0xffd27a),new TH.Color(0xff9ad5),new TH.Color(0x9ff0c0)];
+  const body=new TH.Color(day?0x6f9ad8:0x3a5a9a), sideC=new TH.Color(day?0x5a7fb8:0x2a3f70);
+  for(const s of segs){ if(s.lvl===0) continue; // le strade a raso le disegna già la mappa: in 3D solo i livelli sopraelevati
+    const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
+    const freeA=s.lvl>0&&(ends.get(ek(s.pts[0]))||0)<2, freeB=s.lvl>0&&(ends.get(ek(s.pts[n-1]))||0)<2;
+    const H=i=>{let h=s.lvl*JV_LV; if(freeA) h*=Math.min(1,cum[i]/60); if(freeB) h*=Math.min(1,(Ltot-cum[i])/60); return h};
+    const Z=s.ll.map(p=>{if(!terr) return 0; const e=map.queryTerrainElevation(p); return e==null?0:e+base});
+    const onR=s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
+    const Lf=[],Rg=[],Hs=[];
+    for(let i=0;i<n;i++){const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,nx=-dy/l*s.W/2,ny=dx/l*s.W/2,h=H(i),z=Z[i]+h+.35;
+      Lf.push([s.pts[i][0]+nx,-(s.pts[i][1]+ny),z]); Rg.push([s.pts[i][0]-nx,-(s.pts[i][1]-ny),z]); Hs.push(h)}
+    const tgt=onR?RT:F, ec=onR?new TH.Color(0xffffff):lvCol[s.lvl%4];
+    for(let i=0;i<n-1;i++){
+      const tri=[Lf[i],Rg[i],Rg[i+1],Lf[i],Rg[i+1],Lf[i+1]]; for(const v of tri){tgt.push(...v); if(!onR)FC.push(body.r,body.g,body.b)}
+      if(Hs[i]>1||Hs[i+1]>1) for(const Ed of[Lf,Rg]){const a=Ed[i],b=Ed[i+1]; for(const v of[a,b,[b[0],b[1],b[2]-.8],a,[b[0],b[1],b[2]-.8],[a[0],a[1],a[2]-.8]]){tgt.push(...v); if(!onR)FC.push(sideC.r,sideC.g,sideC.b)}}
+      for(const Ed of[Lf,Rg]){E.push(...Ed[i],...Ed[i+1]);EC.push(ec.r,ec.g,ec.b,ec.r,ec.g,ec.b)}
+      if(Hs[i]>.5||Hs[i+1]>.5){ // ombra sul terreno nella direzione opposta al sole
+        const q=(v,h)=>[v[0]+sv[0]*h,v[1]-sv[1]*h,v[2]-h-.3]; SH.push(...q(Lf[i],Hs[i]),...q(Rg[i],Hs[i]),...q(Rg[i+1],Hs[i+1]),...q(Lf[i],Hs[i]),...q(Rg[i+1],Hs[i+1]),...q(Lf[i+1],Hs[i+1]))}
+    }
+  }
+  const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===JV.mShadow?0:mat===JV.mRoute?2:1;JV.scene.add(m);JV.meshes.push(m)};
+  JV.mShadow.opacity=day?.16:.3;
+  mk(SH,null,JV.mShadow); mk(F,FC,JV.mFill); mk(RT,null,JV.mRoute); mk(E,EC,JV.mEdge,true);
+  JV.has=true;
+}
+function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costruisce lo svincolo della manovra in arrivo
+  if(!JV.ready||!route||explore){JV.alpha=0;return}
+  const at=mans.find(m=>m-d>-MAN_AFTER&&m-d<MAN_BEFORE+80);
+  if(at==null){JV.key=null;JV.alpha=Math.max(0,JV.alpha-.15);return}
+  if(JV.key!==at){JV.key=at; try{junctionBuild(at)}catch(e){JV.has=false}}
+  const f=autoCam?manFactor():1; JV.alpha=JV.has?f:0;
+}
+function renderJunction(L,matrix){
+  if(!JV.ready||!JV.has||JV.alpha<.02||!JV.origin) return; const TH=THREE;
+  JV.mFill.opacity=.62*JV.alpha; JV.mRoute.opacity=.95*JV.alpha; JV.mEdge.opacity=.95*JV.alpha; JV.mShadow.opacity=(C===THEMES.day?.16:.3)*JV.alpha;
+  const mc=maplibregl.MercatorCoordinate.fromLngLat(JV.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
+  JV.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
+  L.renderer.render(JV.scene,JV.cam); map.triggerRepaint();
 }
 // ---------- ponti e cavalcavia 3D (strade OpenStreetMap con brunnel=bridge): parapetti, fascia laterale e piloni ----------
 const BRG={ready:false,origin:null,last:null,style:'C'}; // stile scelto: ringhiera blu
