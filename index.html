@@ -1990,13 +1990,13 @@ function smoothLine(pts,ll){
 const sstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}; // salita/discesa morbida
 function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const TH=THREE;
-  // strade sopraelevate realistiche: asfalto, spessore in cemento, barriere new jersey, strisce bianche, piloni e ombra
+  // stile "plastico": piano chiaro (un pastello per livello), spessore sottile, bordi sottilissimi, piloni cilindrici snelli, ombra
   const F=[],FC=[],E=[],EC=[],SH=[];
-  const cAsph=new TH.Color(day?0x5d6372:0x262c40), cSide=new TH.Color(day?0xc9cdd4:0x3a4260), cUnder=new TH.Color(day?0x8d929c:0x1e2336),
-        cBar=new TH.Color(day?0xe4e6ea:0x4a5374), cPil=new TH.Color(day?0xb9bec7:0x2e3550), cRoute=new TH.Color(0x1f86ff), cLine=new TH.Color(day?0xffffff:0xc9d3ee);
+  const LVD=day?[0xfbfbf8,0xf7f4ec,0xf3f0f7,0xeef5ee]:[0x8e93a6,0x9b95ae,0x938c78,0x86998e];
+  const cRoute=new TH.Color(day?0x3a9bff:0x2f6fd6), cRouteSide=new TH.Color(day?0x1a6fd6:0x1d4e9e), cLine=new TH.Color(day?0xd7d9de:0xb9bfe0), cPil=new TH.Color(day?0xc5c9d0:0x262d46);
   const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
   const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
-  const TH_=1.3, BAR=.85;
+  const TH_=.45;
   for(const s0 of segs){ if(s0.lvl===0) continue;
     const e0=ek(s0.pts[0]), e1=ek(s0.pts[s0.pts.length-1]), sm=smoothLine(s0.pts,s0.ll), s={...s0,pts:sm.pts,ll:sm.ll};
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
@@ -2010,29 +2010,23 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
     const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
       return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
-    const w=s.W/2;
+    const w=s.W/2, cTop=onR?cRoute:new TH.Color(LVD[s.lvl%4]), cSide=onR?cRouteSide:new TH.Color(LVD[s.lvl%4]).multiplyScalar(day?.86:.78);
     for(let i=0;i<n-1;i++){
       const h0=H(i),h1=H(i+1); if(h0<.3&&h1<.3) continue;
       const L0=off(i,w,0),L1=off(i+1,w,0),R0=off(i,-w,0),R1=off(i+1,-w,0);
       const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
-      quad(cAsph,L0,R0,R1,L1);                 // asfalto
-      quad(cSide,L0,L1,Lb1,Lb0); quad(cSide,R0,R1,Rb1,Rb0); // spessore laterale in cemento
-      for(const sd of[1,-1]){ // barriere new jersey sui due lati
-        const o1=sd*w, o2=sd*(w-.35), a=off(i,o1,0),b=off(i+1,o1,0),c3=off(i+1,o1,BAR),d3=off(i,o1,BAR),e=off(i,o2,0),f2=off(i+1,o2,0),g=off(i+1,o2,BAR),h=off(i,o2,BAR);
-        quad(cBar,a,b,c3,d3); quad(cBar,d3,c3,g,h); // faccia esterna e sommità
-      }
-      if(onR){const a=off(i,1.6,.04),b=off(i+1,1.6,.04),c3=off(i+1,-1.6,.04),d3=off(i,-1.6,.04); quad(cRoute,a,d3,c3,b)} // il tuo percorso: fascia blu sull'asfalto
-      for(const o of[w-.7,-(w-.7)]){const a=off(i,o,.05),b=off(i+1,o,.05);E.push(...a,...b);EC.push(cLine.r,cLine.g,cLine.b,cLine.r,cLine.g,cLine.b)} // strisce bianche di bordo
+      quad(cTop,L0,R0,R1,L1);                                  // piano (blu se è il tuo percorso)
+      quad(cSide,L0,L1,Lb1,Lb0); quad(cSide,R0,R1,Rb1,Rb0);    // spessore sottile
+      for(const o of[w,-w]){const a=off(i,o,.03),b=off(i+1,o,.03);E.push(...a,...b);EC.push(cLine.r,cLine.g,cLine.b,cLine.r,cLine.g,cLine.b)} // bordo sottilissimo
       if(h0>.5||h1>.5){ // ombra sul terreno, nella direzione opposta al sole
         const q=(v,hh)=>[v[0]+sv[0]*hh,v[1]-sv[1]*hh,v[2]-hh-.3]; SH.push(...q(L0,h0),...q(R0,h0),...q(R1,h1),...q(L0,h0),...q(R1,h1),...q(L1,h1))}
     }
-    // piloni ogni ~25 m dove la strada è alta
-    for(let t=12;t<Ltot;t+=25){ let i=0; while(i<n-2&&cum[i+1]<t) i++; const hh=H(i); if(hh<3) continue;
-      const k=(t-cum[i])/((cum[i+1]-cum[i])||1), x=s.pts[i][0]+(s.pts[i+1][0]-s.pts[i][0])*k, y=s.pts[i][1]+(s.pts[i+1][1]-s.pts[i][1])*k, zt=Z[i]+hh+.35-TH_, zb=Z[i]-.5;
-      const dx=s.pts[i+1][0]-s.pts[i][0], dy=s.pts[i+1][1]-s.pts[i][1], l=Math.hypot(dx,dy)||1, ux=dx/l*.7, uy=dy/l*.7, vx=-dy/l*w*.45, vy=dx/l*w*.45;
-      const c4=[[x-ux-vx,y-uy-vy],[x+ux-vx,y+uy-vy],[x+ux+vx,y+uy+vy],[x-ux+vx,y-uy+vy]].map(p=>[p[0],-p[1]]);
-      for(let e=0;e<4;e++){const a=c4[e],b=c4[(e+1)%4]; quad(e%2?cPil:cSide,[a[0],a[1],zb],[b[0],b[1],zb],[b[0],b[1],zt],[a[0],a[1],zt])}
-      const q=(p,hh2)=>[p[0]+sv[0]*hh2,p[1]-sv[1]*hh2,Z[i]+.05]; SH.push(...q(c4[0],0),...q(c4[1],0),...q(c4[2],hh),...q(c4[0],0),...q(c4[2],hh),...q(c4[3],hh));
+    // piloni cilindrici snelli (6 lati, raggio 0,4 m) ogni ~25 m dove la strada è alta
+    for(let t=12;t<Ltot;t+=25){ let i=0; while(i<n-2&&cum[i+1]<t) i++; const hh=H(i); if(hh<2.5) continue;
+      const k=(t-cum[i])/((cum[i+1]-cum[i])||1), x=s.pts[i][0]+(s.pts[i+1][0]-s.pts[i][0])*k, y=-(s.pts[i][1]+(s.pts[i+1][1]-s.pts[i][1])*k), zt=Z[i]+hh+.35-TH_, zb=Z[i]-.5, r=.4;
+      for(let e=0;e<6;e++){const a1=e/6*Math.PI*2,a2=(e+1)/6*Math.PI*2, A=[x+Math.cos(a1)*r,y+Math.sin(a1)*r], B=[x+Math.cos(a2)*r,y+Math.sin(a2)*r];
+        const sh=.82+.18*Math.cos(a1+.6), cc=cPil.clone().multiplyScalar(sh); quad(cc,[A[0],A[1],zb],[B[0],B[1],zb],[B[0],B[1],zt],[A[0],A[1],zt])}
+      const q=(p,hh2)=>[p[0]+sv[0]*hh2,p[1]-sv[1]*hh2,Z[i]+.05], P1=[x-r,y], P2=[x+r,y]; SH.push(...q(P1,0),...q(P2,0),...q(P2,hh),...q(P1,0),...q(P2,hh),...q(P1,hh));
     }
   }
   return {F,FC,E,EC,SH};
