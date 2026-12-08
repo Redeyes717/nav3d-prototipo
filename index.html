@@ -1555,7 +1555,7 @@ function buildTrees(c,R){
         const pine=sp===13?h2<.5:h2<.25; // boschi misti, nei parchi soprattutto latifoglie
         const h3=hash(gx*1.7+5,gy*2.3+2);
         const spc=sp===13?(h2<.45?'conifer':h2<.55?'umbrella':'oak'):(h2<.18?'umbrella':h2<.32?'cypress':h2<.4?'conifer':'oak');
-        cand.push({x,y,dd,pine,sp:spc,lo:rd>=70&&rd<=140,h1,h2,h3,rot:h3*6.283,s:.75+.55*hash(gx*2.1,gy*.3)});
+        cand.push({x,y,dd,pine,sp:spc,lo:rd>=70,h1,h2,h3,rot:h3*6.283,s:.75+.55*hash(gx*2.1,gy*.3)});
       }
     }
   }
