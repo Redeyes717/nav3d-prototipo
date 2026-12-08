@@ -46,6 +46,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 .card{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(120,160,255,.14);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #turn{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;display:flex;gap:14px;align-items:center;padding:12px 18px 12px 12px;max-width:min(560px,calc(100% - 150px))}
 #turn>div:last-child{min-width:0}
+#perf{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);background:rgba(10,16,30,.78);color:#e8f0ff;font:600 12px/1.45 ui-monospace,Menlo,monospace;padding:6px 12px;border-radius:10px;pointer-events:none;text-align:center;z-index:5;max-width:70vw}#perf b{color:#7dffb0;font-size:14px}
 #tunnelov{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s ease}#tunnelov.on{opacity:.72}#tunnelov svg{width:100%;height:100%;display:block}
 /* nome della via che stai percorrendo, in basso al centro sopra i pulsanti: pillola scura con bordo e testo blu */
 #street{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);max-width:min(70vw,560px);transition:bottom .2s;
@@ -171,6 +172,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
   </div>
   <div id="turn" class="card glass"><div class="ic" id="tic"></div><div><div class="d" id="tdist">—</div><div class="s" id="tname" data-i18n="calc_route">Calcolo percorso…</div></div></div>
   <div id="street" hidden></div>
+  <div id="perf" hidden></div>
   <div id="speed" class="card"><div><b id="kmh">0</b><span>km/h</span></div></div>
   <button id="searchbtn" class="card" data-i18n-aria="search_btn"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   <div id="search" class="card" hidden role="dialog">
@@ -219,6 +221,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <button id="trafbtn" aria-pressed="false"></button>
     <div id="trafst" style="font-size:12px;color:var(--mute)"></div>
     <button id="pitchbtn" class="on" aria-pressed="true"></button>
+    <button id="perfbtn" aria-pressed="false"></button>
     <button id="lmbtn" class="on" aria-pressed="true"></button>
     <button id="shbtn" class="on" aria-pressed="true"></button>
     <button id="round" class="on" aria-pressed="true"></button>
@@ -813,6 +816,16 @@ function applyRound(){
   if(roundOn) scheduleBuild(0);
 }
 let roundReady=false, buildPending=false;
+// ---------- prestazioni: lavori pesanti a tappe (uno per fotogramma) e indicatore FPS / tempi ----------
+const PERF={on:false,t:{},frames:[],t0:0,set(k,v){this.t[k]=v; if(this.on) perfShow()}};
+const STAGEQ=[]; let stageBusy=false;
+function stage(name,fn){ const i=STAGEQ.findIndex(s=>s.name===name); if(i>=0) STAGEQ.splice(i,1); STAGEQ.push({name,fn}); if(!stageBusy){stageBusy=true;requestAnimationFrame(stageRun)} }
+function stageRun(){ const s=STAGEQ.shift(); if(s){const t=performance.now(); try{s.fn()}catch(e){console.warn(e)} PERF.set(s.name,performance.now()-t)}
+  if(STAGEQ.length) requestAnimationFrame(()=>requestAnimationFrame(stageRun)); else stageBusy=false } // un fotogramma libero tra una tappa e l'altra
+function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
+  const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
+  e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ') }
+map.on('render',()=>{ if(!PERF.on) return; const t=performance.now(), f=PERF.frames; f.push(t); while(f.length&&t-f[0]>2000) f.shift(); if(!PERF.last||t-PERF.last>500){PERF.last=t;perfShow()} });
 function scheduleBuild(ms=400){ // a frequenza limitata: durante il caricamento non rimanda all'infinito
   if(buildPending&&ms>0) return;
   clearTimeout(buildT); buildPending=true;
@@ -868,7 +881,8 @@ function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli
   if(!detailOff){detailOff=true;msg(t('bld_zoom'),2500)}
   lastBuild=null; poiBuildRef=null;
 }
-function buildRounded(){
+function buildRounded(){ PERF.t0=performance.now(); try{ return buildRounded_() } finally { PERF.set('Edifici',performance.now()-PERF.t0) } }
+function buildRounded_(){
   if(!detailAllowed()){clearDetail();return}
   if(detailOff){detailOff=false;setOvtLoading(true);applyRound();$('msg').hidden=true}
   if(!roundOn||!map.getSource('rb0')){if(map.getSource('trees'))buildTrees(veh,700);return}
@@ -978,14 +992,16 @@ function buildRounded(){
     return true;
   }).map(h=>h.q);
   const kept=new Set(keep); for(const q of HOUSES) q.flat=!kept.has(q); // sovrapposte: casa con tetto piatto, sempre disegnata
-  roofsFill(c,HOUSES,kx,ky);
+  PERF.set('Edifici',performance.now()-PERF.t0);
+  stage('Case',()=>roofsFill(c,HOUSES,kx,ky));
   {const cache=new Map();for(const f of LM){const c0=f.geometry.coordinates[0],k=c0.length+':'+c0[0][0].toFixed(5)+c0[0][1].toFixed(5);f.properties.dz=dzLL(c0)}}
   map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
   RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
   ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
   map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
-  sigFill(c,BR); bridgeFill(c,Math.min(BR,1500)); buildTrees(c,explore?Math.min(BR,1200):850); // poi aggiunge le finestre in un secondo passaggio
+  // il resto in fotogrammi successivi, uno per volta: l'animazione non si blocca mai più di un attimo
+  stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,1500))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):850));
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 // tetti: tinte pastello molto tenui (marrone, grigio, beige, verde, terracotta, ardesia)
@@ -1484,12 +1500,12 @@ function poiTick(){
 }
 
 // ---------- vegetazione: pini e querce sparsi nelle aree verdi (boschi, parchi, giardini) ----------
-Object.assign(I18N.it,{pitchbtn_on:'Tetti a falde delle case: attivi',pitchbtn_off:'Tetti a falde delle case: spenti',trafbtn_on:'Traffico tipico (stima): attivo',trafbtn_off:'Traffico tipico (stima): spento',traffic_est:'Stima per {d} alle {h} in base a tipo di strada, giorno e ora — non sono dati misurati',recent_h:'Destinazioni recenti',recent_none:'Nessuna destinazione recente: cerca un indirizzo',shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
-Object.assign(I18N.en,{pitchbtn_on:'Pitched house roofs: on',pitchbtn_off:'Pitched house roofs: off',trafbtn_on:'Typical traffic (estimate): on',trafbtn_off:'Typical traffic (estimate): off',traffic_est:'Estimate for {d} at {h} from road type, day and time — not measured data',recent_h:'Recent destinations',recent_none:'No recent destinations: search for an address',shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
-Object.assign(I18N.fr,{pitchbtn_on:'Toits en pente des maisons : activés',pitchbtn_off:'Toits en pente des maisons : désactivés',trafbtn_on:'Trafic habituel (estimation) : activé',trafbtn_off:'Trafic habituel (estimation) : désactivé',traffic_est:'Estimation pour {d} à {h} selon le type de route, le jour et l’heure — pas des données mesurées',recent_h:'Destinations récentes',recent_none:'Aucune destination récente : recherchez une adresse',shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
-Object.assign(I18N.de,{pitchbtn_on:'Satteldächer der Häuser: an',pitchbtn_off:'Satteldächer der Häuser: aus',trafbtn_on:'Typischer Verkehr (Schätzung): an',trafbtn_off:'Typischer Verkehr (Schätzung): aus',traffic_est:'Schätzung für {d} um {h} nach Straßentyp, Tag und Uhrzeit — keine Messdaten',recent_h:'Letzte Ziele',recent_none:'Keine letzten Ziele: Adresse suchen',shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
-Object.assign(I18N.es,{pitchbtn_on:'Tejados inclinados de las casas: activados',pitchbtn_off:'Tejados inclinados de las casas: desactivados',trafbtn_on:'Tráfico habitual (estimación): activado',trafbtn_off:'Tráfico habitual (estimación): desactivado',traffic_est:'Estimación para {d} a las {h} según tipo de vía, día y hora — no son datos medidos',recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
-Object.assign(I18N.pt,{pitchbtn_on:'Telhados inclinados das casas: ativados',pitchbtn_off:'Telhados inclinados das casas: desativados',trafbtn_on:'Trânsito habitual (estimativa): ativado',trafbtn_off:'Trânsito habitual (estimativa): desativado',traffic_est:'Estimativa para {d} às {h} pelo tipo de via, dia e hora — não são dados medidos',recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
+Object.assign(I18N.it,{perfbtn_on:'Indicatore prestazioni: attivo',perfbtn_off:'Indicatore prestazioni: spento',pitchbtn_on:'Tetti a falde delle case: attivi',pitchbtn_off:'Tetti a falde delle case: spenti',trafbtn_on:'Traffico tipico (stima): attivo',trafbtn_off:'Traffico tipico (stima): spento',traffic_est:'Stima per {d} alle {h} in base a tipo di strada, giorno e ora — non sono dati misurati',recent_h:'Destinazioni recenti',recent_none:'Nessuna destinazione recente: cerca un indirizzo',shbtn_on:'Ombre: attive',shbtn_off:'Ombre: disattivate',fov_l:'Angolo di vista',bld_zoom:'Avvicinati (sotto i 200 m) per vedere edifici e dettagli',search_btn:'Cerca indirizzo',search_ph:'Cerca un indirizzo o un luogo',search_none:'Nessun risultato',search_err:'Ricerca non disponibile, riprova',close:'Chiudi',dens_l:'Densità alberi',treesbtn_on:'Alberi: attivi',treesbtn_off:'Alberi: disattivati'});
+Object.assign(I18N.en,{perfbtn_on:'Performance meter: on',perfbtn_off:'Performance meter: off',pitchbtn_on:'Pitched house roofs: on',pitchbtn_off:'Pitched house roofs: off',trafbtn_on:'Typical traffic (estimate): on',trafbtn_off:'Typical traffic (estimate): off',traffic_est:'Estimate for {d} at {h} from road type, day and time — not measured data',recent_h:'Recent destinations',recent_none:'No recent destinations: search for an address',shbtn_on:'Shadows: on',shbtn_off:'Shadows: off',fov_l:'Field of view',bld_zoom:'Zoom in (below 200 m) to see buildings and details',search_btn:'Search address',search_ph:'Search for an address or place',search_none:'No results',search_err:'Search unavailable, try again',close:'Close',dens_l:'Tree density',treesbtn_on:'Trees: on',treesbtn_off:'Trees: off'});
+Object.assign(I18N.fr,{perfbtn_on:'Indicateur de performances : activé',perfbtn_off:'Indicateur de performances : désactivé',pitchbtn_on:'Toits en pente des maisons : activés',pitchbtn_off:'Toits en pente des maisons : désactivés',trafbtn_on:'Trafic habituel (estimation) : activé',trafbtn_off:'Trafic habituel (estimation) : désactivé',traffic_est:'Estimation pour {d} à {h} selon le type de route, le jour et l’heure — pas des données mesurées',recent_h:'Destinations récentes',recent_none:'Aucune destination récente : recherchez une adresse',shbtn_on:'Ombres : activées',shbtn_off:'Ombres : désactivées',fov_l:'Angle de vue',bld_zoom:'Rapprochez-vous (sous 200 m) pour voir bâtiments et détails',search_btn:'Rechercher une adresse',search_ph:'Rechercher une adresse ou un lieu',search_none:'Aucun résultat',search_err:'Recherche indisponible, réessayez',close:'Fermer',dens_l:'Densité des arbres',treesbtn_on:'Arbres : activés',treesbtn_off:'Arbres : désactivés'});
+Object.assign(I18N.de,{perfbtn_on:'Leistungsanzeige: an',perfbtn_off:'Leistungsanzeige: aus',pitchbtn_on:'Satteldächer der Häuser: an',pitchbtn_off:'Satteldächer der Häuser: aus',trafbtn_on:'Typischer Verkehr (Schätzung): an',trafbtn_off:'Typischer Verkehr (Schätzung): aus',traffic_est:'Schätzung für {d} um {h} nach Straßentyp, Tag und Uhrzeit — keine Messdaten',recent_h:'Letzte Ziele',recent_none:'Keine letzten Ziele: Adresse suchen',shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
+Object.assign(I18N.es,{perfbtn_on:'Indicador de rendimiento: activado',perfbtn_off:'Indicador de rendimiento: desactivado',pitchbtn_on:'Tejados inclinados de las casas: activados',pitchbtn_off:'Tejados inclinados de las casas: desactivados',trafbtn_on:'Tráfico habitual (estimación): activado',trafbtn_off:'Tráfico habitual (estimación): desactivado',traffic_est:'Estimación para {d} a las {h} según tipo de vía, día y hora — no son datos medidos',recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
+Object.assign(I18N.pt,{perfbtn_on:'Indicador de desempenho: ativo',perfbtn_off:'Indicador de desempenho: desativado',pitchbtn_on:'Telhados inclinados das casas: ativados',pitchbtn_off:'Telhados inclinados das casas: desativados',trafbtn_on:'Trânsito habitual (estimativa): ativado',trafbtn_off:'Trânsito habitual (estimativa): desativado',traffic_est:'Estimativa para {d} às {h} pelo tipo de via, dia e hora — não são dados medidos',recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -2502,6 +2518,8 @@ function pickResult(i){
 }
 $('searchbtn').onclick=openSearch;
 $('sclose').onclick=closeSearch;
+$('perfbtn').onclick=()=>{PERF.on=!PERF.on; $('perf').hidden=!PERF.on; PERF.frames=[]; setToggle('perfbtn',PERF.on); if(PERF.on){perfShow();map.triggerRepaint()}};
+setToggle('perfbtn',false);
 $('sq').oninput=e=>{const q=e.target.value.trim();clearTimeout(sTimer);if(q.length<2){if(sAbort)sAbort.abort();showRecent();return}sTimer=setTimeout(()=>runSearch(q),220)};
 $('sq').onkeydown=e=>{
   if(e.key==='Escape'){closeSearch();return}
