@@ -820,9 +820,8 @@ let roundReady=false, buildPending=false;
 const PERF={on:false,t:{},frames:[],t0:0,set(k,v){this.t[k]=v; if(this.on) perfShow()}};
 const STAGEQ=[]; let stageBusy=false;
 function stage(name,fn){ const it=STAGEQ.find(s=>s.name===name); if(it){it.fn=fn;it.gen=null} else STAGEQ.push({name,fn,cpu:0}) } // se già in coda resta al suo posto, con i dati più recenti
-// ---------- ritmo costante: 20 fotogrammi al secondo; tutti i calcoli pesanti si fanno a pezzi nei momenti liberi ----------
-const FPS_T=20, FRAME_MS=1000/FPS_T;
-const WORK={build:null,again:false,bcpu:0,t:0,until:0,min:8};
+// ---------- calcoli pesanti a pezzi: a ogni fotogramma solo pochi millisecondi, così l'animazione non si blocca ----------
+const WORK={build:null,again:false,bcpu:0,t:0,until:0,min:6};
 const workOver=()=>performance.now()>WORK.until; // tempo del pezzo finito: si riprende al prossimo momento libero
 function workRun(budget){ // esegue lavoro fino a "budget" ms
   const t0=performance.now(); WORK.until=t0+budget;
@@ -835,16 +834,18 @@ function workRun(budget){ // esegue lavoro fino a "budget" ms
     s.cpu+=performance.now()-t; if(done){STAGEQ.shift();PERF.set(s.name,s.cpu)}
   }
 }
-// qualità adattiva: se un fotogramma costa troppo si riduce il raggio degli edifici (e poi le finestre); si risale quando c'è margine
+// qualità adattiva (delicata): interviene solo se gli FPS scendono sotto 12 per 2 s; riduce il raggio degli edifici a piccoli passi
+// (100% → 90% → 80% → 70% → 60%), le finestre si tolgono solo all'ultimo passo; risale quando si supera 16 FPS per 8 s
+const FPS_MIN=12, FPS_OK=16;
 const QUAL={lv:0,f:1,win:true,ema:0,low:0,high:0};
-const QUAL_F=[1,.8,.62,.48,.36];
-function qualTick(renderMs,now){
-  QUAL.ema=QUAL.ema?QUAL.ema*.85+renderMs*.15:renderMs;
-  if(QUAL.ema>FRAME_MS*.75){QUAL.high=0; if(!QUAL.low)QUAL.low=now; else if(now-QUAL.low>1500&&QUAL.lv<QUAL_F.length-1){QUAL.lv++;QUAL.low=0;qualApply()}}
-  else if(QUAL.ema<FRAME_MS*.35){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>8000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
+const QUAL_F=[1,.9,.8,.7,.6];
+function qualTick(frameMs,now){
+  QUAL.ema=QUAL.ema?QUAL.ema*.9+frameMs*.1:frameMs; const fps=1000/QUAL.ema;
+  if(fps<FPS_MIN){QUAL.high=0; if(!QUAL.low)QUAL.low=now; else if(now-QUAL.low>2000&&QUAL.lv<QUAL_F.length-1){QUAL.lv++;QUAL.low=0;qualApply()}}
+  else if(fps>FPS_OK){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>8000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
   else {QUAL.low=0;QUAL.high=0}
 }
-function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; QUAL.win=QUAL.lv<2; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
+function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; QUAL.win=QUAL.lv<QUAL_F.length-1; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
   e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
@@ -909,7 +910,7 @@ function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli
 // Il controllo si fa da 3 punti di vista: la camera adesso e la camera tra 175 e 350 m lungo il percorso, così fino al prossimo ricalcolo non manca nulla.
 // Sempre disegnati: gli edifici entro 150 m dalla freccia e quelli entro 260 m dalle prossime svolte (lì la camera guarda dall'alto).
 let cullOn=true, cullBrg=0, CULLST={tot:0,hid:0};
-window.__cull={work:v=>{WORK.min=v},st:()=>Object.assign({},CULLST,{q:QUAL.lv,ema:Math.round(QUAL.ema),perf:PERF.t,w:!!WORK.build,sq:STAGEQ.length,tg:Math.round(tickGap),lf:Math.round(lastFrameT)}),set:v=>{cullOn=v;scheduleBuild(0)}}; // per i test
+window.__cull={work:v=>{WORK.min=v},st:()=>Object.assign({},CULLST,{q:QUAL.lv,ema:Math.round(QUAL.ema),perf:PERF.t,w:!!WORK.build,sq:STAGEQ.length,lf:Math.round(lastFrameT)}),set:v=>{cullOn=v;scheduleBuild(0)}}; // per i test
 function* makeCull(c,kx,ky,BR,fs,src){
   if(!cullOn||explore) return null;
   const tr=map.transform, terr=!!map.getTerrain(), E0=terr?(tr.elevation||0):0;
@@ -1630,7 +1631,7 @@ function buildTrees(c,R){
       const rings=poly.map(r=>r.map(q=>[(q[0]-c[0])*kx,(q[1]-c[1])*ky]));
       let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const q of rings[0]){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
       x0=Math.max(x0,-R,bx0);x1=Math.min(x1,R,bx1);y0=Math.max(y0,-R,by0);y1=Math.min(y1,R,by1); if(x0>x1||y0>y1) continue;
-      const g=sp/Math.sqrt(3); // densità tripla: passo della griglia ridotto di √3
+      const g=sp/Math.sqrt(1.5); // densità 1,5 volte quella originale (metà della precedente tripla)
       // griglia agganciata al mondo: lo stesso albero esce sempre nello stesso punto
       const gx0=Math.floor((x0+c[0]*kx)/g), gx1=Math.floor((x1+c[0]*kx)/g), gy0=Math.floor((y0+c[1]*ky)/g), gy1=Math.floor((y1+c[1]*ky)/g);
       for(let gx=gx0;gx<=gx1&&budget>0;gx++)for(let gy=gy0;gy<=gy1&&budget-->0;gy++){
@@ -2436,16 +2437,11 @@ function updateSky(dt){
 
 // ---------- ciclo animazione ----------
 const arrow=$('arrow'), compass=$('compass'), northSpan=$('northb').firstElementChild;
-let lastFrameT=0, lastTick=0, tickGap=16.7, measured=true;
+let lastFrameT=0;
 function frame(t){
-  const g=t-lastTick; lastTick=t; if(g>0&&g<100) tickGap=tickGap*.9+g*.1;
-  if(tickGap<25&&t-lastFrameT<FRAME_MS-tickGap*.5){ // momento libero tra due fotogrammi: misura il costo del disegno e fa avanzare i calcoli
-    if(!measured){measured=true; qualTick(performance.now()-t,t)}
-    const budget=Math.min(14,lastFrameT+FRAME_MS-3-performance.now()); if(budget>1) workRun(budget);
-    requestAnimationFrame(frame); return }
-  if(!measured){if(lastFrameT)qualTick(Math.min(200,t-lastFrameT),t); workRun(WORK.min)} // nessun momento libero dall'ultimo fotogramma: sistema sovraccarico; un piccolo pezzo di lavoro comunque
-  else if(tickGap>=25) workRun(6); // schermo lento (es. risparmio energetico): un piccolo pezzo di lavoro a ogni fotogramma
-  lastFrameT=t; measured=false;
+  // nessun limite agli FPS: a ogni fotogramma un piccolo pezzo dei calcoli pesanti (max 6 ms), mai blocchi lunghi
+  if(lastFrameT) qualTick(Math.min(500,t-lastFrameT),t);
+  workRun(WORK.min); lastFrameT=t;
   const dt=Math.min(.1,(t-last)/1000||0); last=t;
   if(mode==='sim'&&route){
     if(playing&&!arrived){d+=kmhSet/3.6*mult*dt; if(d>=total){d=total;arrived=true}}
