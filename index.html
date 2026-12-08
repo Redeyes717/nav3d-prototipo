@@ -1924,7 +1924,7 @@ function t3Layer(){
 // ---------- svincoli 3D a più livelli (stile B: carreggiate semitrasparenti, bordo colorato per livello, ombre) ----------
 // compaiono avvicinandosi a una manovra in un incrocio con strade su più livelli; il percorso è pieno, in blu
 const JV={ready:false,key:null,origin:null,alpha:0,has:false};
-const JV_LV=7, JV_R=380, JV_W={motorway:11,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5};
+const JV_LV=7, JV_R=380, JV_FAR=1000, JV_W={motorway:11,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5};
 function buildJunctionScene(){
   const TH=THREE; JV.scene=new TH.Scene(); JV.cam=new TH.Camera();
   JV.mFill=new TH.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.62,side:TH.DoubleSide,depthWrite:false});
@@ -1981,10 +1981,11 @@ function junctionBuild(at){
 }
 function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costruisce lo svincolo della manovra in arrivo
   if(!JV.ready||!route||explore){JV.alpha=0;return}
-  const at=mans.find(m=>m-d>-MAN_AFTER&&m-d<MAN_BEFORE+80);
-  if(at==null){JV.key=null;JV.alpha=Math.max(0,JV.alpha-.15);return}
-  if(JV.key!==at){JV.key=at; try{junctionBuild(at)}catch(e){JV.has=false}}
-  const f=autoCam?manFactor():1; JV.alpha=JV.has?f:0;
+  const at=mans.find(m=>m-d>-MAN_AFTER&&m-d<JV_FAR); // svincolo visibile già da lontano
+  if(at==null){JV.key=null;JV.has=false;JV.alpha=Math.max(0,JV.alpha-.15);return}
+  if(JV.key!==at){JV.key=at;JV.tries=0;JV.tried=0}
+  if(!JV.has&&JV.tries<4&&performance.now()-JV.tried>3000){JV.tries++;JV.tried=performance.now(); try{junctionBuild(at)}catch(e){JV.has=false}} // riprova (max 4 volte) finché i dati della zona non sono arrivati // riprova finché i dati della zona non sono arrivati
+  const dist=at-d; JV.alpha=JV.has?(dist>JV_FAR-150?Math.max(0,(JV_FAR-dist)/150):1):0; // compare in dissolvenza a ~1 km
 }
 function renderJunction(L,matrix){
   if(!JV.ready||!JV.has||JV.alpha<.02||!JV.origin) return; const TH=THREE;
@@ -2275,7 +2276,8 @@ function frame(t){
       if(!manEnd) manEnd=t;
       if(camSnap&&((Math.abs(camPitch-camSnap.pitch)<.4&&Math.abs(camZoom-camSnap.zoom)<.02)||t-manEnd>2000)){inMan=false;manEnd=0;restoreCam()}
     }
-    camPitch+=(pitch+(Math.min(pitch,MAN_PITCH)-pitch)*f-camPitch)*k;
+    const mp=JV.has&&JV.key!=null?Math.min(pitch,48):MAN_PITCH; // svincolo su più livelli: camera inclinata a 48°, non verticale, per vedere le rampe in 3D
+    camPitch+=(pitch+(Math.min(pitch,mp)-pitch)*f-camPitch)*k;
     camZoom+=(zoom-MAN_ZOOM_OUT*f-camZoom)*k;
     let c=veh;
     if(recT<1){recT=Math.min(1,recT+dt/.9);const e=recT*recT*(3-2*recT);c=[recFrom[0]+(veh[0]-recFrom[0])*e,recFrom[1]+(veh[1]-recFrom[1])*e]}
