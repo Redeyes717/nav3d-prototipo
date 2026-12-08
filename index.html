@@ -1519,35 +1519,43 @@ function buildTrees(c,R){
   const src=map.getSource('trees'); if(!src) return;
   if(!treesOn){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'landcover'}).concat(map.querySourceFeatures('openmaptiles',{sourceLayer:'landuse'}).filter(f=>/park|cemetery|grass/.test(f.properties.class||'')))}catch(e){}
-  const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=60000;
-  // vegetazione solo entro 300 m dal percorso (senza percorso: 300 m dal veicolo), con una griglia di celle da 25 m
-  const VR=300, CS=25, near=new Set(), ck=(x,y)=>Math.floor(x/CS)+','+Math.floor(y/CS);
-  { const mark=(px,py)=>{const n=Math.ceil(VR/CS)+1, cx=Math.floor(px/CS), cy=Math.floor(py/CS); for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){const x=(cx+i+.5)*CS, y=(cy+j+.5)*CS; if(Math.hypot(x-px,y-py)<=VR+CS*.7) near.add((cx+i)+','+(cy+j))}};
-    const P=route?route.map(q=>[(q[0]-c[0])*kx,(q[1]-c[1])*ky]).filter(q=>Math.abs(q[0])<R+VR&&Math.abs(q[1])<R+VR):[[(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]];
-    if(route&&!P.length) P.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
-    const done=new Set(); for(let i=0;i<P.length;i++){const a=P[i], b=P[i+1]||a, L=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(L/CS));
-      for(let k=0;k<n;k++){const px=a[0]+(b[0]-a[0])*k/n, py=a[1]+(b[1]-a[1])*k/n, kk=ck(px,py); if(done.has(kk)) continue; done.add(kk); mark(px,py)}} }
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=120000;
+  // vegetazione in una fascia da 40 a 150 m dal percorso (senza percorso: attorno al veicolo); i tratti del percorso sono in celle da 50 m per un calcolo veloce
+  const V_IN=40, V_OUT=150, CS=50, segB=new Map(), ck=(i,j)=>i+','+j;
+  const RP=route?route.map(q=>[(q[0]-c[0])*kx,(q[1]-c[1])*ky]).filter(q=>Math.abs(q[0])<R+V_OUT&&Math.abs(q[1])<R+V_OUT):[];
+  if(!RP.length) RP.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
+  for(let i=0;i<RP.length;i++){const a=RP[i], b=RP[i+1]||a, i0=Math.floor(Math.min(a[0],b[0])/CS), i1=Math.floor(Math.max(a[0],b[0])/CS), j0=Math.floor(Math.min(a[1],b[1])/CS), j1=Math.floor(Math.max(a[1],b[1])/CS);
+    for(let x=i0;x<=i1;x++)for(let y=j0;y<=j1;y++){const k=ck(x,y); if(!segB.has(k)) segB.set(k,[]); segB.get(k).push(i)}}
+  const NC=Math.ceil(V_OUT/CS);
+  const routeDist=(x,y)=>{let m=1e9; const cx=Math.floor(x/CS), cy=Math.floor(y/CS);
+    for(let i=-NC;i<=NC;i++)for(let j=-NC;j<=NC;j++){const L=segB.get(ck(cx+i,cy+j)); if(!L) continue;
+      for(const n of L){const a=RP[n], b=RP[n+1]||a, dx=b[0]-a[0], dy=b[1]-a[1], l2=dx*dx+dy*dy; let t=l2?((x-a[0])*dx+(y-a[1])*dy)/l2:0; t=t<0?0:t>1?1:t; const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy); if(d<m) m=d}}
+    return m};
+  // bounding box della fascia: niente lavoro sui poligoni lontani
+  let bx0=1e9,bx1=-1e9,by0=1e9,by1=-1e9; for(const q of RP){bx0=Math.min(bx0,q[0]);bx1=Math.max(bx1,q[0]);by0=Math.min(by0,q[1]);by1=Math.max(by1,q[1])}
+  bx0-=V_OUT;bx1+=V_OUT;by0-=V_OUT;by1+=V_OUT;
   for(const f of fs){
     const sp=vegSpacing(f.properties); if(!sp) continue;
     const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
     for(const poly of polys){
       const rings=poly.map(r=>r.map(q=>[(q[0]-c[0])*kx,(q[1]-c[1])*ky]));
       let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const q of rings[0]){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
-      x0=Math.max(x0,-R);x1=Math.min(x1,R);y0=Math.max(y0,-R);y1=Math.min(y1,R); if(x0>x1||y0>y1) continue;
+      x0=Math.max(x0,-R,bx0);x1=Math.min(x1,R,bx1);y0=Math.max(y0,-R,by0);y1=Math.min(y1,R,by1); if(x0>x1||y0>y1) continue;
+      const g=sp/Math.sqrt(3); // densità tripla: passo della griglia ridotto di √3
       // griglia agganciata al mondo: lo stesso albero esce sempre nello stesso punto
-      const gx0=Math.floor((x0+c[0]*kx)/sp), gx1=Math.floor((x1+c[0]*kx)/sp), gy0=Math.floor((y0+c[1]*ky)/sp), gy1=Math.floor((y1+c[1]*ky)/sp);
+      const gx0=Math.floor((x0+c[0]*kx)/g), gx1=Math.floor((x1+c[0]*kx)/g), gy0=Math.floor((y0+c[1]*ky)/g), gy1=Math.floor((y1+c[1]*ky)/g);
       for(let gx=gx0;gx<=gx1&&budget>0;gx++)for(let gy=gy0;gy<=gy1&&budget-->0;gy++){
         const key=sp+':'+gx+':'+gy; if(seen.has(key)) continue;
         const h1=hash(gx*.731,gy*1.37), h2=hash(gy*.513+3,gx*.917+1);
         if(sp>40&&h1>.35) continue; // nei prati solo qualche albero isolato
         if(hash(gx*.377+11,gy*.619+7)>treeDens) continue; // diradamento: densità scelta con lo slider
-        const x=(gx+.15+.7*h1)*sp-c[0]*kx, y=(gy+.15+.7*h2)*sp-c[1]*ky, dd=Math.hypot(x,y); if(dd>R||!near.has(ck(x,y))) continue;
+        const x=(gx+.15+.7*h1)*g-c[0]*kx, y=(gy+.15+.7*h2)*g-c[1]*ky, dd=Math.hypot(x,y); if(dd>R) continue;
         let ins=false; for(const r of rings){let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}if(k)ins=!ins}
-        if(!ins) continue; seen.add(key);
+        if(!ins) continue; const rd=routeDist(x,y); if(rd<V_IN||rd>V_OUT) continue; seen.add(key);
         const pine=sp===13?h2<.5:h2<.25; // boschi misti, nei parchi soprattutto latifoglie
         const h3=hash(gx*1.7+5,gy*2.3+2);
         const spc=sp===13?(h2<.45?'conifer':h2<.55?'umbrella':'oak'):(h2<.18?'umbrella':h2<.32?'cypress':h2<.4?'conifer':'oak');
-        cand.push({x,y,dd,pine,sp:spc,h1,h2,h3,rot:h3*6.283,s:.75+.55*hash(gx*2.1,gy*.3)});
+        cand.push({x,y,dd,pine,sp:spc,lo:rd>=70&&rd<=140,h1,h2,h3,rot:h3*6.283,s:.75+.55*hash(gx*2.1,gy*.3)});
       }
     }
   }
@@ -1910,7 +1918,14 @@ function t3Geoms(){
     blob(1.6,1,1,1,.9,.4,-1.6,4.0,'#70a553',24,.5),blob(1.5,1,1,1,.9,0,.2,5.3,'#82b862',25,.45)]);
   // cipresso: colonna stretta e affusolata
   const cypress=merge([trunk(.22,.15,.6),blob(1,2,1.15,1.15,4.6,0,0,4.6,'#3a6a44',31,.18),blob(1,1,.75,.75,1.6,0,0,8.7,'#437449',32,.12)]);
-  return {conifer,umbrella,oak,cypress};
+  // versioni leggere (circa 10 volte meno triangoli) per gli alberi a 70-140 m dal percorso
+  const trunkLo=(r0,r1,h,col=BARK)=>T(prep(new TH.CylinderGeometry(r1,r0,h,4,1,true),col,{dark:.4,var_:.1}),0,0,h/2);
+  const blobLo=(r,sx,sy,sz,x,y,z,col,seed)=>{const g=new TH.IcosahedronGeometry(r,0);g.scale(sx,sz,sy);return T(prep(g,col,{seed,dark:.35,var_:.22}),x,y,z)};
+  const conifer_lo=merge([trunkLo(.32,.18,1.2),T(prep(new TH.ConeGeometry(2.5,4.4,5,1,true),'#3f7a45',{seed:3,dark:.5,var_:.2}),0,0,.4+2.2),T(prep(new TH.ConeGeometry(1.5,4,4,1,true),'#3f7a45',{seed:5,dark:.5,var_:.2}),0,0,3.6+2)]);
+  const umbrella_lo=merge([trunkLo(.38,.24,3.6,BARK2),blobLo(1,4.6,4.3,1.4,0,0,4.9,'#55894a',11)]);
+  const oak_lo=merge([trunkLo(.5,.32,1.6),blobLo(2.6,1.15,1.15,.95,0,0,3.7,'#6c9f4f',21),blobLo(1.7,1,1,.9,.4,.2,5.1,'#7bb15a',25)]);
+  const cypress_lo=merge([trunkLo(.22,.15,.6),blobLo(1,1.15,1.15,5,0,0,4.9,'#3a6a44',31)]);
+  return {conifer,umbrella,oak,cypress,conifer_lo,umbrella_lo,oak_lo,cypress_lo};
 }
 function t3Layer(){
   return {id:'trees3d',type:'custom',renderingMode:'3d',
@@ -2245,16 +2260,16 @@ function t3Theme(){
 }
 function t3Fill(c,trees,kx,ky){
   const TH=THREE, M=new TH.Matrix4(), Q=new TH.Quaternion(), S=new TH.Vector3(), P=new TH.Vector3(), Z=new TH.Vector3(0,0,1), col=new TH.Color();
-  T3.origin=c; const cnt={conifer:0,umbrella:0,oak:0,cypress:0}; let sc=0;
+  T3.origin=c; const cnt={conifer:0,umbrella:0,oak:0,cypress:0,conifer_lo:0,umbrella_lo:0,oak_lo:0,cypress_lo:0}; let sc=0;
   const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
   const SH={conifer:2.6,umbrella:4.4,oak:3.4,cypress:1.3};
   for(const q of trees){
-    const k=q.sp, im=T3.meshes[k]; if(cnt[k]>=2500) continue;
+    const k=q.lo?q.sp+'_lo':q.sp, im=T3.meshes[k]; if(!im||cnt[k]>=2500) continue;
     let z=0; if(terr){const e=map.queryTerrainElevation([c[0]+q.x/kx,c[1]+q.y/ky]);z=e==null?0:e+base}
     Q.setFromAxisAngle(Z,q.rot); S.set(q.s,q.s,q.s*(.9+.25*q.h3)); P.set(q.x,-q.y,z); // y verso sud come le coordinate Mercator
     M.compose(P,Q,S); im.setMatrixAt(cnt[k],M);
     col.setRGB(.88+.24*q.h3,.9+.2*q.h1,.86+.2*q.h2); im.setColorAt(cnt[k],col); cnt[k]++;
-    if(sc<6000){const r=SH[k]*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
+    if(sc<6000){const r=SH[q.sp]*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
   }
   for(const k in T3.meshes){const im=T3.meshes[k];im.count=cnt[k];im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true}
   T3.shadow.count=sc;T3.shadow.instanceMatrix.needsUpdate=true;
