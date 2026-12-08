@@ -819,7 +819,7 @@ let roundReady=false, buildPending=false;
 // ---------- prestazioni: lavori pesanti a tappe (uno per fotogramma) e indicatore FPS / tempi ----------
 const PERF={on:false,t:{},frames:[],t0:0,set(k,v){this.t[k]=v; if(this.on) perfShow()}};
 const STAGEQ=[]; let stageBusy=false;
-function stage(name,fn){ const i=STAGEQ.findIndex(s=>s.name===name); if(i>=0) STAGEQ.splice(i,1); STAGEQ.push({name,fn}); if(!stageBusy){stageBusy=true;requestAnimationFrame(stageRun)} }
+function stage(name,fn){ const it=STAGEQ.find(s=>s.name===name); if(it) it.fn=fn; else STAGEQ.push({name,fn}); if(!stageBusy){stageBusy=true;requestAnimationFrame(stageRun)} } // se già in coda resta al suo posto, con i dati più recenti
 function stageRun(){ const s=STAGEQ.shift(); if(s){const t=performance.now(); try{s.fn()}catch(e){console.warn(e)} PERF.set(s.name,performance.now()-t)}
   if(STAGEQ.length) requestAnimationFrame(()=>requestAnimationFrame(stageRun)); else stageBusy=false } // un fotogramma libero tra una tappa e l'altra
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
@@ -1001,7 +1001,7 @@ function buildRounded_(){
   map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
   // il resto in fotogrammi successivi, uno per volta: l'animazione non si blocca mai più di un attimo
-  stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,1500))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):850));
+  stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,900))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):850));
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 // tetti: tinte pastello molto tenui (marrone, grigio, beige, verde, terracotta, ardesia)
@@ -1977,13 +1977,13 @@ function junctionBuild(at){
 // corpo 3D di una strada sopraelevata (usato da svincoli e ponti): asfalto, spessore in cemento, barriere, strisce, piloni, ombra
 // linea addolcita: 3 passaggi di Chaikin (angoli arrotondati, estremi fermi) e punti ogni ~3 m
 function smoothLine(pts,ll){
-  for(let it=0;it<3;it++){ if(pts.length<3) break; const P=[pts[0]],Q=[ll[0]];
+  for(let it=0;it<2;it++){ if(pts.length<3) break; const P=[pts[0]],Q=[ll[0]];
     for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],A=ll[i],B=ll[i+1];
       const m=(x,y,t)=>[x[0]+(y[0]-x[0])*t,x[1]+(y[1]-x[1])*t];
       if(i>0){P.push(m(a,b,.25));Q.push(m(A,B,.25))} if(i<pts.length-2){P.push(m(a,b,.75));Q.push(m(A,B,.75))}}
     P.push(pts[pts.length-1]);Q.push(ll[ll.length-1]); pts=P; ll=Q }
   const P=[pts[0]],Q=[ll[0]];
-  for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.max(1,Math.ceil(L/3));
+  for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.max(1,Math.ceil(L/6));
     for(let j=1;j<=k;j++){const t=j/k;P.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);Q.push([ll[i][0]+(ll[i+1][0]-ll[i][0])*t,ll[i][1]+(ll[i+1][1]-ll[i][1])*t])}}
   return {pts:P,ll:Q};
 }
@@ -2002,7 +2002,10 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
     const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=(ends.get(e0)||0)<2, freeB=(ends.get(e1)||0)<2;
       return i=>{let h=s.lvl*JV_LV; if(freeA) h*=sstep(cum[i]/70); if(freeB) h*=sstep((Ltot-cum[i])/70); return h}})();
-    const Z0=s.ll.map(p=>{if(!terr) return 0; const e=map.queryTerrainElevation(p); return e==null?0:e+base});
+    const Z0=new Array(n).fill(0); if(terr){ // quota letta ogni ~18 m e interpolata: molte meno letture del rilievo
+      const idx=[0]; for(let i=1;i<n-1;i++) if(cum[i]-cum[idx[idx.length-1]]>=18) idx.push(i); idx.push(n-1);
+      const zz=idx.map(i=>{const e=map.queryTerrainElevation(s.ll[i]);return e==null?0:e+base});
+      for(let k=0;k<idx.length-1;k++){const a=idx[k],b=idx[k+1];for(let i=a;i<=b;i++){const t=b>a?(cum[i]-cum[a])/((cum[b]-cum[a])||1):0;Z0[i]=zz[k]+(zz[k+1]-zz[k])*t}} }
     const Z=Z0.map((z,i)=>{let a=0,w=0;for(let k=-4;k<=4;k++){const q=Z0[i+k];if(q!=null){const ww=5-Math.abs(k);a+=q*ww;w+=ww}}return a/w}); // quota del terreno addolcita
     const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
@@ -2014,10 +2017,9 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
       const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
       quad(cAsph,L0,R0,R1,L1);                 // asfalto
       quad(cSide,L0,L1,Lb1,Lb0); quad(cSide,R0,R1,Rb1,Rb0); // spessore laterale in cemento
-      quad(cUnder,Lb0,Rb0,Rb1,Lb1);            // intradosso
       for(const sd of[1,-1]){ // barriere new jersey sui due lati
         const o1=sd*w, o2=sd*(w-.35), a=off(i,o1,0),b=off(i+1,o1,0),c3=off(i+1,o1,BAR),d3=off(i,o1,BAR),e=off(i,o2,0),f2=off(i+1,o2,0),g=off(i+1,o2,BAR),h=off(i,o2,BAR);
-        quad(cBar,a,b,c3,d3); quad(cBar,e,f2,g,h); quad(cBar,d3,c3,g,h);
+        quad(cBar,a,b,c3,d3); quad(cBar,d3,c3,g,h); // faccia esterna e sommità
       }
       if(onR){const a=off(i,1.6,.04),b=off(i+1,1.6,.04),c3=off(i+1,-1.6,.04),d3=off(i,-1.6,.04); quad(cRoute,a,d3,c3,b)} // il tuo percorso: fascia blu sull'asfalto
       for(const o of[w-.7,-(w-.7)]){const a=off(i,o,.05),b=off(i+1,o,.05);E.push(...a,...b);EC.push(cLine.r,cLine.g,cLine.b,cLine.r,cLine.g,cLine.b)} // strisce bianche di bordo
@@ -2048,7 +2050,7 @@ function renderJunction(L,matrix){
   JV.mFill.opacity=JV.alpha; JV.mFill.transparent=JV.alpha<.99; JV.mEdge.opacity=.95*JV.alpha; JV.mShadow.opacity=(C===THEMES.day?.22:.35)*JV.alpha;
   const mc=maplibregl.MercatorCoordinate.fromLngLat(JV.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
   JV.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
-  L.renderer.render(JV.scene,JV.cam); map.triggerRepaint();
+  L.renderer.render(JV.scene,JV.cam); if(JV.alpha<.99) map.triggerRepaint(); // ridisegna di continuo solo durante la dissolvenza
 }
 // ---------- ponti e cavalcavia 3D (strade OpenStreetMap con brunnel=bridge): parapetti, fascia laterale e piloni ----------
 const BRG={ready:false,origin:null,last:null,style:'C'}; // stile scelto: ringhiera blu
@@ -2069,14 +2071,41 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
     const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
     for(const ln of lines){ const k=cls+JSON.stringify(ln[0])+JSON.stringify(ln[ln.length-1]); if(seen.has(k)) continue; seen.add(k); pieces.push({cls,W,ln:ln.slice()}) } }
   const key=p=>p[0].toFixed(6)+','+p[1].toFixed(6);
-  let merged=true; while(merged){ merged=false;
-    outer: for(let a=0;a<pieces.length;a++) for(let b=0;b<pieces.length;b++){ if(a===b||pieces[a].cls!==pieces[b].cls) continue; const A=pieces[a].ln,B=pieces[b].ln;
-      if(key(A[A.length-1])===key(B[0])){pieces[a].ln=A.concat(B.slice(1));pieces.splice(b,1);merged=true;break outer}
-      if(key(A[A.length-1])===key(B[B.length-1])){pieces[a].ln=A.concat(B.slice(0,-1).reverse());pieces.splice(b,1);merged=true;break outer} } }
-  const segs=[];
+  { // unione dei pezzi con un indice degli estremi (veloce anche con molti ponti)
+    const byEnd=new Map(), add=(k,pc)=>{if(!byEnd.has(k))byEnd.set(k,[]);byEnd.get(k).push(pc)};
+    for(const pc of pieces){add(pc.cls+key(pc.ln[0]),pc);add(pc.cls+key(pc.ln[pc.ln.length-1]),pc)}
+    const done=new Set(), out=[];
+    for(const pc of pieces){ if(done.has(pc)) continue; done.add(pc); let ln=pc.ln.slice(), grow=true;
+      while(grow){grow=false; for(const end of[0,1]){const k=pc.cls+key(end?ln[ln.length-1]:ln[0]); const nx=(byEnd.get(k)||[]).find(q=>!done.has(q)); if(!nx) continue; done.add(nx);
+        let q=nx.ln; if(end){ if(key(q[0])!==key(ln[ln.length-1])) q=q.slice().reverse(); ln=ln.concat(q.slice(1)) } else { if(key(q[q.length-1])!==key(ln[0])) q=q.slice().reverse(); ln=q.slice(0,-1).concat(ln) } grow=true}}
+      out.push({cls:pc.cls,W:pc.W,ln}) }
+    pieces.length=0; pieces.push(...out);
+  }
+  const segs=[], rails=[];
+  // vicino al percorso (entro 300 m) il ponte è un modello 3D completo; altrove solo la ringhiera blu, molto più leggera
+  const ref=[]; if(route){for(const q of route){const x=(q[0]-c[0])*kx,y=(q[1]-c[1])*ky; if(Math.abs(x)<R+350&&Math.abs(y)<R+350) ref.push([x,y])}} else ref.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
+  const nearRef=pts=>{for(let i=0;i<pts.length;i+=Math.max(1,Math.floor(pts.length/12))){const q=pts[i]; for(let j=0;j<ref.length;j++){const a=ref[j],b=ref[j+1]||a,dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L:0;t=t<0?0:t>1?1:t;if(Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy)<300) return true}} return false};
   for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
+    if(!nearRef(pts)){rails.push({pts,ll:pc.ln,W:pc.W});continue}
+    {let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(L<10){rails.push({pts,ll:pc.ln,W:pc.W});continue}} // ponticelli sotto i 10 m: solo ringhiera
     segs.push({pts,ll:pc.ln,W:pc.W*.9,lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03); return hm*sstep(Math.min(t,L-t)/r)}}) } // poco sopraelevato
-  BRG.origin=c; if(!segs.length){map.triggerRepaint();return}
+  BRG.origin=c;
+  if(rails.length){ // ringhiera blu (corrimano + montanti) e fascia laterale, come prima
+    const P=[],Cc=[], cPar=new TH.Color(day?'#3d8eff':'#4f8fe8'), cFas=new TH.Color(day?'#dfe4ec':'#2c3554');
+    const quad=(a,b,cc,d,k)=>{for(const v of[a,b,cc,a,cc,d]){P.push(v[0],v[1],v[2]);Cc.push(k.r,k.g,k.b)}};
+    const box=(x0,y0,z0,x1,y1,z1,w,h,k)=>{const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=-dy/l*w/2,ny=dx/l*w/2,v=(x,y,z)=>[x,-y,z];
+      quad(v(x0+nx,y0+ny,z0),v(x1+nx,y1+ny,z1),v(x1+nx,y1+ny,z1+h),v(x0+nx,y0+ny,z0+h),k); quad(v(x0-nx,y0-ny,z0),v(x1-nx,y1-ny,z1),v(x1-nx,y1-ny,z1+h),v(x0-nx,y0-ny,z0+h),k);
+      quad(v(x0+nx,y0+ny,z0+h),v(x1+nx,y1+ny,z1+h),v(x1-nx,y1-ny,z1+h),v(x0-nx,y0-ny,z0+h),k)};
+    for(const r of rails){ const Z=r.ll.map(p=>{if(!terr) return 0; const e=map.queryTerrainElevation(p); return e==null?0:e+base});
+      for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy); if(l<.5) continue;
+        for(const sd of[1,-1]){const ox=-dy/l*(r.W/2+.2)*sd, oy=dx/l*(r.W/2+.2)*sd;
+          box(a[0]+ox,a[1]+oy,Z[i]+1,b[0]+ox,b[1]+oy,Z[i+1]+1,.18,.16,cPar);
+          for(let t=0;t<l;t+=2.2){const q=t/l;box(a[0]+dx*q+ox,a[1]+dy*q+oy,Z[i]+(Z[i+1]-Z[i])*q,a[0]+dx*q+ox+dx/l*.12,a[1]+dy*q+oy+dy/l*.12,Z[i]+(Z[i+1]-Z[i])*q,.12,1.05,cPar)}
+          const fx=-dy/l*(r.W/2+.38)*sd, fy=dx/l*(r.W/2+.38)*sd; box(a[0]+fx,a[1]+fy,Z[i]-1.3,b[0]+fx,b[1]+fy,Z[i+1]-1.3,.08,1.35,cFas)}}}
+    const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));
+    const m=new TH.Mesh(g,BRG.mFill);m.frustumCulled=false;BRG.scene.add(m);BRG.meshes.push(m);
+  }
+  if(!segs.length){map.triggerRepaint();return}
   const rp=[]; if(route) for(const q of route){const x=(q[0]-c[0])*kx,y=(q[1]-c[1])*ky; if(Math.abs(x)<R+80&&Math.abs(y)<R+80) rp.push([x,y]); else if(rp.length&&rp[rp.length-1]!==null) rp.push(null)}
   const nearRoute=rp.length?(q=>{let b=1e9;for(let i=0;i<rp.length-1;i++){const a=rp[i],bb=rp[i+1];if(!a||!bb)continue;const dx=bb[0]-a[0],dy=bb[1]-a[1],L=dx*dx+dy*dy||1;let t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L;t=t<0?0:t>1?1:t;b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b}):null;
   const G=deckGeom(segs,day,terr,base,shadowOK()?shadowVec():[-.55,-.35],nearRoute,new Map(),()=>'');
