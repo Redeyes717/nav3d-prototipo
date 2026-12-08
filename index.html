@@ -1953,6 +1953,14 @@ function junctionBuild(at){
   const rp=[]; {const i0=idxAt(Math.max(0,at-JV_R)),i1=idxAt(Math.min(total,at+JV_R)); for(let i=i0;i<=i1+1&&i<route.length;i++) rp.push(L2(route[i]))}
   const nearRoute=(q)=>{let b=1e9;for(let i=0;i<rp.length-1;i++){const a=rp[i],bb=rp[i+1],dx=bb[0]-a[0],dy=bb[1]-a[1],L=dx*dx+dy*dy||1;let t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L;t=t<0?0:t>1?1:t;b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b};
   const sv=shadowOK()?shadowVec():[-.55,-.35];
+  const ends2=ends; const G=deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek), F=G.F,FC=G.FC,E=G.E,EC=G.EC,SH=G.SH;
+  const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===JV.mShadow?0:1;JV.scene.add(m);JV.meshes.push(m)};
+  mk(SH,null,JV.mShadow); mk(F,FC,JV.mFill); mk(E,EC,JV.mEdge,true);
+  JV.has=true;
+}
+// corpo 3D di una strada sopraelevata (usato da svincoli e ponti): asfalto, spessore in cemento, barriere, strisce, piloni, ombra
+function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
+  const TH=THREE;
   // strade sopraelevate realistiche: asfalto, spessore in cemento, barriere new jersey, strisce bianche, piloni e ombra
   const F=[],FC=[],E=[],EC=[],SH=[];
   const cAsph=new TH.Color(day?0x5d6372:0x262c40), cSide=new TH.Color(day?0xc9cdd4:0x3a4260), cUnder=new TH.Color(day?0x8d929c:0x1e2336),
@@ -1960,12 +1968,12 @@ function junctionBuild(at){
   const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
   const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
   const TH_=1.3, BAR=.85;
-  for(const s of segs){ if(s.lvl===0) continue; // le strade a raso le disegna già la mappa: in 3D solo i livelli sopraelevati
+  for(const s of segs){ if(s.lvl===0) continue;
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
-    const freeA=(ends.get(ek(s.pts[0]))||0)<2, freeB=(ends.get(ek(s.pts[n-1]))||0)<2;
-    const H=i=>{let h=s.lvl*JV_LV; if(freeA) h*=Math.min(1,cum[i]/60); if(freeB) h*=Math.min(1,(Ltot-cum[i])/60); return h};
+    const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=(ends.get(ek(s.pts[0]))||0)<2, freeB=(ends.get(ek(s.pts[n-1]))||0)<2;
+      return i=>{let h=s.lvl*JV_LV; if(freeA) h*=Math.min(1,cum[i]/60); if(freeB) h*=Math.min(1,(Ltot-cum[i])/60); return h}})();
     const Z=s.ll.map(p=>{if(!terr) return 0; const e=map.queryTerrainElevation(p); return e==null?0:e+base});
-    const onR=s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
+    const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
       return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
     const w=s.W/2;
@@ -1994,9 +2002,7 @@ function junctionBuild(at){
       const q=(p,hh2)=>[p[0]+sv[0]*hh2,p[1]-sv[1]*hh2,Z[i]+.05]; SH.push(...q(c4[0],0),...q(c4[1],0),...q(c4[2],hh),...q(c4[0],0),...q(c4[2],hh),...q(c4[3],hh));
     }
   }
-  const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===JV.mShadow?0:1;JV.scene.add(m);JV.meshes.push(m)};
-  mk(SH,null,JV.mShadow); mk(F,FC,JV.mFill); mk(E,EC,JV.mEdge,true);
-  JV.has=true;
+  return {F,FC,E,EC,SH};
 }
 function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costruisce lo svincolo della manovra in arrivo
   if(!JV.ready||!route||explore){JV.alpha=0;return}
@@ -2018,54 +2024,38 @@ const BRG={ready:false,origin:null,last:null,style:'C'}; // stile scelto: ringhi
 const BRG_W={motorway:12,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5,track:3.5,path:2.5,rail:5,transit:5};
 function buildBridgeScene(){
   const TH=THREE; BRG.scene=new TH.Scene(); BRG.cam=new TH.Camera();
-  BRG.mat=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide});
+  BRG.mFill=new TH.MeshBasicMaterial({vertexColors:true,side:TH.DoubleSide}); BRG.mEdge=new TH.LineBasicMaterial({vertexColors:true}); BRG.mShadow=new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false});
   BRG.ready=true; if(BRG.last) bridgeFill(...BRG.last);
 }
-function bridgeFill(c,R){
+function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: rampa che sale, impalcato, rampa che scende
   BRG.last=[c,R]; if(!BRG.ready) return; const TH=THREE;
-  if(BRG.mesh){BRG.scene.remove(BRG.mesh);BRG.mesh.geometry.dispose();BRG.mesh=null}
+  for(const m of BRG.meshes||[]){BRG.scene.remove(m);m.geometry.dispose()} BRG.meshes=[];
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation',filter:['==',['get','brunnel'],'bridge']})}catch(e){}
-  const kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day, sty=BRG.style;
-  const PAL={A:{par:day?'#f4f5f8':'#5a6488',fas:day?'#c9ced8':'#2c3554',pil:day?'#b7bdc9':'#252d48'},
-             B:{par:day?'#d8c4a6':'#5b5468',fas:day?'#c2a888':'#3b3548',pil:day?'#b39a7a':'#2f2a3a'},
-             C:{par:day?'#3d8eff':'#4f8fe8',fas:day?'#dfe4ec':'#2c3554',pil:day?'#cfd5df':'#252d48'}}[sty]||{};
-  const col=h=>{const k=new TH.Color(h);return[k.r,k.g,k.b]}, cPar=col(PAL.par), cFas=col(PAL.fas), cPil=col(PAL.pil);
-  const P=[],Cc=[], quad=(a,b,cc,d,k)=>{for(const v of[a,b,cc,a,cc,d]){P.push(v[0],v[1],v[2]);Cc.push(k[0],k[1],k[2])}};
-  const box=(x0,y0,z0,x1,y1,z1,w,h,k)=>{ // trave da (x0,y0) a (x1,y1), larghezza w, da quota z a z+h
-    const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=-dy/l*w/2,ny=dx/l*w/2;
-    const A=[x0+nx,y0+ny],B=[x1+nx,y1+ny],Cq=[x1-nx,y1-ny],D=[x0-nx,y0-ny], T=p=>[p[0],-p[1]];
-    const v=(p,z)=>[...T(p),z];
-    quad(v(A,z0),v(B,z1),v(B,z1+h),v(A,z0+h),k); quad(v(D,z0),v(Cq,z1),v(Cq,z1+h),v(D,z0+h),k);
-    quad(v(A,z0+h),v(B,z1+h),v(Cq,z1+h),v(D,z0+h),k); quad(v(A,z0),v(D,z0),v(D,z0+h),v(A,z0+h),k); quad(v(B,z1),v(Cq,z1),v(Cq,z1+h),v(B,z1+h),k)};
-  const seen=new Set(); let nSeg=0;
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day;
+  // pezzi dello stesso ponte (riquadri, tratti OSM) uniti in un'unica linea, così la rampa è una sola
+  const pieces=[], seen=new Set();
   for(const f of fs){ const cls=f.properties.class, W=BRG_W[cls]; if(!W) continue;
     const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
-    for(const ln of lines){ const key=cls+JSON.stringify(ln[0])+ln.length; if(seen.has(key)) continue; seen.add(key);
-      const pts=ln.map(p=>{const x=(p[0]-c[0])*kx,y=(p[1]-c[1])*ky; let z=0; if(terr){const e=map.queryTerrainElevation(p);z=e==null?0:e+base} return [x,y,z]})
-        .filter(p=>Math.abs(p[0])<R&&Math.abs(p[1])<R); if(pts.length<2) continue;
-      let acc=0;
-      for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy); if(l<.5) continue; nSeg++;
-        const ox=-dy/l*(W/2+.2), oy=dx/l*(W/2+.2);
-        for(const sd of[1,-1]){ // parapetti sui due lati
-          if(sty==='C'){ // ringhiera: corrimano blu + montanti
-            box(a[0]+ox*sd,a[1]+oy*sd,a[2]+1.0,b[0]+ox*sd,b[1]+oy*sd,b[2]+1.0,.18,.16,cPar);
-            for(let t=0;t<l;t+=2.2){const q=t/l,x=a[0]+dx*q+ox*sd,y=a[1]+dy*q+oy*sd,z=a[2]+(b[2]-a[2])*q;box(x,y,z,x+dx/l*.12,y+dy/l*.12,z,.12,1.05,cPar)}
-          } else box(a[0]+ox*sd,a[1]+oy*sd,a[2]+.05,b[0]+ox*sd,b[1]+oy*sd,b[2]+.05,.38,sty==='B'?.85:.95,cPar);
-          // fascia laterale sotto il piano stradale
-          const fx=-dy/l*(W/2+.38), fy=dx/l*(W/2+.38);
-          box(a[0]+fx*sd,a[1]+fy*sd,a[2]-1.3,b[0]+fx*sd,b[1]+fy*sd,b[2]-1.3,.08,1.35,cFas);
-        }
-        acc+=l;
-      }
-    }
-  }
-  BRG.origin=c;
-  if(P.length){const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));
-    BRG.mesh=new TH.Mesh(g,BRG.mat);BRG.mesh.frustumCulled=false;BRG.scene.add(BRG.mesh)}
+    for(const ln of lines){ const k=cls+JSON.stringify(ln[0])+JSON.stringify(ln[ln.length-1]); if(seen.has(k)) continue; seen.add(k); pieces.push({cls,W,ln:ln.slice()}) } }
+  const key=p=>p[0].toFixed(6)+','+p[1].toFixed(6);
+  let merged=true; while(merged){ merged=false;
+    outer: for(let a=0;a<pieces.length;a++) for(let b=0;b<pieces.length;b++){ if(a===b||pieces[a].cls!==pieces[b].cls) continue; const A=pieces[a].ln,B=pieces[b].ln;
+      if(key(A[A.length-1])===key(B[0])){pieces[a].ln=A.concat(B.slice(1));pieces.splice(b,1);merged=true;break outer}
+      if(key(A[A.length-1])===key(B[B.length-1])){pieces[a].ln=A.concat(B.slice(0,-1).reverse());pieces.splice(b,1);merged=true;break outer} } }
+  const segs=[];
+  for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
+    segs.push({pts,ll:pc.ln,W:pc.W*.9,lvl:1,H:(t,L)=>{const r=Math.min(35,L/3), hm=Math.min(3.2,1.2+L*.03); return hm*Math.max(0,Math.min(1,t/r,(L-t)/r))}}) } // poco sopraelevato
+  BRG.origin=c; if(!segs.length){map.triggerRepaint();return}
+  const rp=[]; if(route) for(const q of route){const x=(q[0]-c[0])*kx,y=(q[1]-c[1])*ky; if(Math.abs(x)<R+80&&Math.abs(y)<R+80) rp.push([x,y]); else if(rp.length&&rp[rp.length-1]!==null) rp.push(null)}
+  const nearRoute=rp.length?(q=>{let b=1e9;for(let i=0;i<rp.length-1;i++){const a=rp[i],bb=rp[i+1];if(!a||!bb)continue;const dx=bb[0]-a[0],dy=bb[1]-a[1],L=dx*dx+dy*dy||1;let t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L;t=t<0?0:t>1?1:t;b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b}):null;
+  const G=deckGeom(segs,day,terr,base,shadowOK()?shadowVec():[-.55,-.35],nearRoute,new Map(),()=>'');
+  const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===BRG.mShadow?0:1;BRG.scene.add(m);BRG.meshes.push(m)};
+  BRG.mShadow.opacity=day?.22:.35;
+  mk(G.SH,null,BRG.mShadow); mk(G.F,G.FC,BRG.mFill); mk(G.E,G.EC,BRG.mEdge,true);
   map.triggerRepaint();
 }
 function renderBridges(L,matrix){
-  if(!BRG.ready||!BRG.origin||!BRG.mesh) return; const TH=THREE;
+  if(!BRG.ready||!BRG.origin||!(BRG.meshes||[]).length) return; if(JV.has&&JV.alpha>.5) return; const TH=THREE; // durante lo svincolo 3D i ponti li disegna lui
   const mc=maplibregl.MercatorCoordinate.fromLngLat(BRG.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
   BRG.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
   L.renderer.render(BRG.scene,BRG.cam);
