@@ -819,9 +819,32 @@ let roundReady=false, buildPending=false;
 // ---------- prestazioni: lavori pesanti a tappe (uno per fotogramma) e indicatore FPS / tempi ----------
 const PERF={on:false,t:{},frames:[],t0:0,set(k,v){this.t[k]=v; if(this.on) perfShow()}};
 const STAGEQ=[]; let stageBusy=false;
-function stage(name,fn){ const it=STAGEQ.find(s=>s.name===name); if(it) it.fn=fn; else STAGEQ.push({name,fn}); if(!stageBusy){stageBusy=true;requestAnimationFrame(stageRun)} } // se già in coda resta al suo posto, con i dati più recenti
-function stageRun(){ const s=STAGEQ.shift(); if(s){const t=performance.now(); try{s.fn()}catch(e){console.warn(e)} PERF.set(s.name,performance.now()-t)}
-  if(STAGEQ.length) requestAnimationFrame(()=>requestAnimationFrame(stageRun)); else stageBusy=false } // un fotogramma libero tra una tappa e l'altra
+function stage(name,fn){ const it=STAGEQ.find(s=>s.name===name); if(it){it.fn=fn;it.gen=null} else STAGEQ.push({name,fn,cpu:0}) } // se già in coda resta al suo posto, con i dati più recenti
+// ---------- ritmo costante: 20 fotogrammi al secondo; tutti i calcoli pesanti si fanno a pezzi nei momenti liberi ----------
+const FPS_T=20, FRAME_MS=1000/FPS_T;
+const WORK={build:null,again:false,bcpu:0,t:0,until:0,min:8};
+const workOver=()=>performance.now()>WORK.until; // tempo del pezzo finito: si riprende al prossimo momento libero
+function workRun(budget){ // esegue lavoro fino a "budget" ms
+  const t0=performance.now(); WORK.until=t0+budget;
+  while(performance.now()<WORK.until){
+    if(WORK.build){ const t=performance.now(); let r; try{r=WORK.build.next()}catch(e){console.warn(e);r={done:true}} WORK.bcpu+=performance.now()-t;
+      if(r.done){WORK.build=null;PERF.set('Edifici',WORK.bcpu);if(WORK.again){WORK.again=false;buildRounded()}} continue }
+    const s=STAGEQ[0]; if(!s) break;
+    const t=performance.now(); let done=true;
+    try{ if(!s.gen){const r=s.fn(); if(r&&typeof r.next==='function') s.gen=r} if(s.gen){done=s.gen.next().done} }catch(e){console.warn(e)}
+    s.cpu+=performance.now()-t; if(done){STAGEQ.shift();PERF.set(s.name,s.cpu)}
+  }
+}
+// qualità adattiva: se un fotogramma costa troppo si riduce il raggio degli edifici (e poi le finestre); si risale quando c'è margine
+const QUAL={lv:0,f:1,win:true,ema:0,low:0,high:0};
+const QUAL_F=[1,.8,.62,.48,.36];
+function qualTick(renderMs,now){
+  QUAL.ema=QUAL.ema?QUAL.ema*.85+renderMs*.15:renderMs;
+  if(QUAL.ema>FRAME_MS*.75){QUAL.high=0; if(!QUAL.low)QUAL.low=now; else if(now-QUAL.low>1500&&QUAL.lv<QUAL_F.length-1){QUAL.lv++;QUAL.low=0;qualApply()}}
+  else if(QUAL.ema<FRAME_MS*.35){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>8000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
+  else {QUAL.low=0;QUAL.high=0}
+}
+function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; QUAL.win=QUAL.lv<2; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
   e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
@@ -886,8 +909,8 @@ function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli
 // Il controllo si fa da 3 punti di vista: la camera adesso e la camera tra 175 e 350 m lungo il percorso, così fino al prossimo ricalcolo non manca nulla.
 // Sempre disegnati: gli edifici entro 150 m dalla freccia e quelli entro 260 m dalle prossime svolte (lì la camera guarda dall'alto).
 let cullOn=true, cullBrg=0, CULLST={tot:0,hid:0};
-window.__cull={st:()=>CULLST,set:v=>{cullOn=v;scheduleBuild(0)}}; // per i test
-function makeCull(c,kx,ky,BR,fs,src){
+window.__cull={work:v=>{WORK.min=v},st:()=>Object.assign({},CULLST,{q:QUAL.lv,ema:Math.round(QUAL.ema),perf:PERF.t,w:!!WORK.build,sq:STAGEQ.length,tg:Math.round(tickGap),lf:Math.round(lastFrameT)}),set:v=>{cullOn=v;scheduleBuild(0)}}; // per i test
+function* makeCull(c,kx,ky,BR,fs,src){
   if(!cullOn||explore) return null;
   const tr=map.transform, terr=!!map.getTerrain(), E0=terr?(tr.elevation||0):0;
   const tz=ll=>{if(!terr) return 0; const e=map.queryTerrainElevation(ll); return e==null?null:e+E0};
@@ -908,12 +931,13 @@ function makeCull(c,kx,ky,BR,fs,src){
   // orizzonte del rilievo: per ogni grado di direzione, l'angolo massimo del terreno fino a ogni distanza
   const DS=[30,50,75,100,130,170,220,280,350,430,520,620,740,880,1040,1220,1420,1650,1900];
   if(terr) for(const v of views){ v.ter=new Map();
-    for(let k=-Math.ceil(HF/BIN)-3;k<=Math.ceil(HF/BIN)+3;k++){ const a=v.b+k*BIN, bi=bin(a), arr=[]; let m=-9;
+    for(let k=-Math.ceil(HF/BIN)-3;k<=Math.ceil(HF/BIN)+3;k++){ if(workOver()) yield; const a=v.b+k*BIN, bi=bin(a), arr=[]; let m=-9;
       for(const ds of DS){ const x=v.x+Math.sin(a)*ds, y=v.y+Math.cos(a)*ds, z=tz([c[0]+x/kx,c[1]+y/ky]); if(z!=null) m=Math.max(m,Math.atan2(z-v.z,ds)); arr.push(m) }
       v.ter.set(bi,arr) } }
   const terAt=(v,bi,dist)=>{const arr=v.ter&&v.ter.get(bi); if(!arr) return -9; let i=-1; while(i+1<DS.length&&DS[i+1]<dist) i++; return i<0?-9:arr[i]};
   // edifici alti che coprono: solo palazzi (non le case basse), con l'angolo più basso del loro tetto (stima prudente)
-  for(const f of fs){ if(f.properties.hide_3d) continue;
+  let yc=0;
+  for(const f of fs){ if(f.properties.hide_3d) continue; if((++yc&31)===0&&workOver()) yield;
     const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
     for(const poly of polys){ const r=poly[0], o=r[0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
       let x=0,y=0,A=0; const n=r.length-1; if(n<3) continue;
@@ -942,12 +966,12 @@ function makeCull(c,kx,ky,BR,fs,src){
     }
     CULLST.hid++; return false };
 }
-function buildRounded(){ PERF.t0=performance.now(); try{ return buildRounded_() } finally { PERF.set('Edifici',performance.now()-PERF.t0) } }
-function buildRounded_(){
+function buildRounded(){ if(WORK.build){WORK.again=true;return} WORK.build=buildRounded_(); WORK.bcpu=0 } // il calcolo procede a pezzi nei momenti liberi tra un fotogramma e l'altro
+function* buildRounded_(){
   if(!detailAllowed()){clearDetail();return}
   if(detailOff){detailOff=false;setOvtLoading(true);applyRound();$('msg').hidden=true}
   if(!roundOn||!map.getSource('rb0')){if(map.getSource('trees'))buildTrees(veh,700);return}
-  let c=veh||map.getCenter().toArray(), BR=NAV_R;
+  let c=veh||map.getCenter().toArray(), BR=NAV_R*QUAL.f;
   if(explore){ // esplorazione: edifici di tutta la porzione inquadrata (fino a ~3,5 km dal centro)
     const b=map.getBounds(), mc=map.getCenter(); c=[mc.lng,mc.lat];
     BR=Math.min(NAV_R,Math.max(300,...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(q=>hav(c,[q.lng,q.lat]))));
@@ -966,10 +990,11 @@ function buildRounded_(){
     if(Math.min(Math.hypot(...a),Math.hypot(...b))>1600) {if(cum[i]-d>1600)break;continue}
     segs.push([a,b]);}}
   const segDist=(px,py)=>{let m=1e9;for(const[a,b]of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((px-a[0])*dx+(py-a[1])*dy)/L2;t=t<0?0:t>1?1:t;const e=Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);if(e<m)m=e}return m};
-  const CULL=makeCull(c,kx,ky,BR,fs,src);
+  const CULL=yield* makeCull(c,kx,ky,BR,fs,src);
   const IDC=new Map(); for(const f of fs){const id=f.id??f.properties.id; if(id==null) continue; const g=f.geometry.coordinates, k=JSON.stringify(f.geometry.type==='Polygon'?g[0][0]:g[0][0][0]); if(!IDC.has(id))IDC.set(id,new Set()); IDC.get(id).add(k)} // stesso edificio spezzato su più riquadri
+  let yc=0;
   for(const f of fs){
-    if(f.properties.hide_3d) continue;
+    if(f.properties.hide_3d) continue; if((++yc&15)===0&&workOver()) yield;
     const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
     for(const poly of polys){
       const o=poly[0][0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
@@ -1004,7 +1029,7 @@ function buildRounded_(){
       }
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4&&!isHouse;
-      if(winOn&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
+      if(winOn&&QUAL.win&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
       { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
@@ -1034,7 +1059,7 @@ function buildRounded_(){
   if(SV){ // ombre dei monumenti: solo dai volumi principali (pareti), per non sovrapporre decine di ombre
     for(const f of LM) if(f.properties.sh) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[shadowFromLL(f.geometry.coordinates[0],f.properties.b,f.properties.sh,SV)]}});
   }
-  map.getSource('shadows')&&map.getSource('shadows').setData({type:'FeatureCollection',features:SH});
+  yield; map.getSource('shadows')&&map.getSource('shadows').setData({type:'FeatureCollection',features:SH}); yield;
   const inPoly=(x,y,r)=>{let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
   // tetti solo su case "pulite": niente tetto se la casa si sovrappone a un palazzo, a un'altra casa più grande,
   // o se l'edificio arriva spezzato su più riquadri della mappa (ogni pezzo avrebbe un suo tetto storto)
@@ -1047,21 +1072,22 @@ function buildRounded_(){
   const GS=30, grid=new Map(), put=(o,x,y,R)=>{for(let i=Math.floor((x-R)/GS);i<=Math.floor((x+R)/GS);i++)for(let j=Math.floor((y-R)/GS);j<=Math.floor((y+R)/GS);j++){const k=i+','+j;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o)}};
   for(const b of BIG) put({big:1,b},b.x,b.y,b.R); for(const h of HG) put({h},h.x,h.y,h.R);
   const near=a=>{const out=new Set();for(let i=Math.floor((a.x-a.R)/GS);i<=Math.floor((a.x+a.R)/GS);i++)for(let j=Math.floor((a.y-a.R)/GS);j<=Math.floor((a.y+a.R)/GS);j++){const L=grid.get(i+','+j);if(L)for(const o of L)out.add(o)}return out};
-  const keep=HG.filter(a=>{
+  const keepOk=a=>{
     for(const o of near(a)){
       if(o.big){const b=o.b; if(Math.hypot(a.x-b.x,a.y-b.y)<a.R+b.R&&(hit(a,b.r,b.x,b.y,b.R)||inPoly(b.x,b.y,a.r))) return false}
       else{const b=o.h; if(b!==a&&b.A>=a.A&&(b.A>a.A||b.x<a.x)&&(hit(a,b.r,b.x,b.y,b.R)||hit(b,a.r,a.x,a.y,a.R))) return false}
     }
     return true;
-  }).map(h=>h.q);
+  };
+  const keep=[]; for(let i=0;i<HG.length;i++){ if((i&31)===31&&workOver()) yield; if(keepOk(HG[i])) keep.push(HG[i].q) }
   const kept=new Set(keep); for(const q of HOUSES) q.flat=!kept.has(q); // sovrapposte: casa con tetto piatto, sempre disegnata
-  PERF.set('Edifici',performance.now()-PERF.t0);
-  stage('Case',()=>roofsFill(c,HOUSES,kx,ky));
+  stage('Case',()=>roofsFillGen(c,HOUSES,kx,ky));
   {const cache=new Map();for(const f of LM){const c0=f.geometry.coordinates[0],k=c0.length+':'+c0[0][0].toFixed(5)+c0[0][1].toFixed(5);f.properties.dz=dzLL(c0)}}
   map.getSource('lm')&&map.getSource('lm').setData({type:'FeatureCollection',features:LM});
-  RB.forEach((id,i)=>map.getSource(id).setData({type:'FeatureCollection',features:L[i]}));
-  ['win','win-t'].forEach((id,i)=>map.getSource(id)&&map.getSource(id).setData({type:'FeatureCollection',features:L[4+i]}));
-  map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
+  for(let i=0;i<RB.length;i++){ yield; map.getSource(RB[i]).setData({type:'FeatureCollection',features:L[i]}) }
+  if(!QUAL.win){L[4]=[];L[5]=[]}
+  for(const i of[0,1]){ yield; map.getSource(['win','win-t'][i])&&map.getSource(['win','win-t'][i]).setData({type:'FeatureCollection',features:L[4+i]}) }
+  yield; map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
   // il resto in fotogrammi successivi, uno per volta: l'animazione non si blocca mai più di un attimo
   stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,900))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):850));
@@ -1842,16 +1868,17 @@ function roofTemplate(L,W,pitch){
   t={L:Lq,W:Wq,pos:new Float32Array(P),fday,cls,gab:new Float32Array(g),gside:new Uint8Array(gs),top:rg.top};
   if(ROOF_T.size>4000) ROOF_T.clear(); ROOF_T.set(key,t); return t;
 }
-function roofsFill(c,H,kx,ky){
+function roofsFill(...a){const g=roofsFillGen(...a); while(!g.next().done);} // versione in un colpo solo (cambio colori)
+function* roofsFillGen(c,H,kx,ky){ // a pezzi: le case vecchie restano a schermo finché le nuove non sono pronte
   if(!RF.ready) return; const TH=THREE; RF.last=[c,H,kx,ky]; const day=C===THEMES.day; RF.fillDay=day; facadeLight();
-  for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];
-  RF.origin=c; if(!H.length){RF.items=[];map.triggerRepaint();return}
+  if(!H.length){for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[];RF.origin=c;RF.items=[];map.triggerRepaint();return}
   const terr=!!map.getTerrain(), cov=terr?extCover():null;
   const RP=[],RC=[], WP=[],WC=[], items=[];
   const TD0=[.925,.816,.749], Wn=C.win, wl=new TH.Color(Wn.lit), wl2=new TH.Color(Wn.lit2), wo=new TH.Color(Wn.off);
   const tri=(A,P,Cc,a,b,cc,col)=>{for(const v of[a,b,cc]){P.push(v[0],v[1],v[2]);Cc.push(col[0],col[1],col[2])}};
   const quad=(P,Cc,a,b,cc,d,col)=>{tri(0,P,Cc,a,b,cc,col);tri(0,P,Cc,a,cc,d,col)};
-  for(const q of H){
+  let yc=0;
+  for(const q of H){ if((++yc&15)===0&&workOver()) yield;
     const ox=(q.o[0]-c[0])*kx, oy=(q.o[1]-c[1])*ky, r=q.ring, n=r.length-1;
     const ll=q._ll||(q._ll=(()=>{let x=0,y=0;for(let i=0;i<n;i++){x+=r[i][0];y+=r[i][1]}return[q.o[0]+x/n/kx,q.o[1]+y/n/ky]})()); // baricentro, come la mappa per gli edifici
     const tz=terr?extElev(ll,cov):0, top=tz+q.h*bh+(q.dz||0), bot=tz-(q.dz||0)-3;
@@ -1904,6 +1931,7 @@ function roofsFill(c,H,kx,ky){
     }
     it.r1=RP.length; it.w1=WP.length;
   }
+  for(const m of RF.meshes){RF.scene.remove(m);m.geometry.dispose()} RF.meshes=[]; RF.origin=c;
   const mk=(P,Cc,mat)=>{const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=new TH.Mesh(g,mat);m.frustumCulled=false;RF.scene.add(m);RF.meshes.push(m);return g};
   RF.gRoof=RP.length?mk(RP,RC,RF.roofMat):null; RF.gWall=WP.length?mk(WP,WC,RF.wallMat):null;
   RF.items=items;
@@ -2408,7 +2436,16 @@ function updateSky(dt){
 
 // ---------- ciclo animazione ----------
 const arrow=$('arrow'), compass=$('compass'), northSpan=$('northb').firstElementChild;
+let lastFrameT=0, lastTick=0, tickGap=16.7, measured=true;
 function frame(t){
+  const g=t-lastTick; lastTick=t; if(g>0&&g<100) tickGap=tickGap*.9+g*.1;
+  if(tickGap<25&&t-lastFrameT<FRAME_MS-tickGap*.5){ // momento libero tra due fotogrammi: misura il costo del disegno e fa avanzare i calcoli
+    if(!measured){measured=true; qualTick(performance.now()-t,t)}
+    const budget=Math.min(14,lastFrameT+FRAME_MS-3-performance.now()); if(budget>1) workRun(budget);
+    requestAnimationFrame(frame); return }
+  if(!measured){if(lastFrameT)qualTick(Math.min(200,t-lastFrameT),t); workRun(WORK.min)} // nessun momento libero dall'ultimo fotogramma: sistema sovraccarico; un piccolo pezzo di lavoro comunque
+  else if(tickGap>=25) workRun(6); // schermo lento (es. risparmio energetico): un piccolo pezzo di lavoro a ogni fotogramma
+  lastFrameT=t; measured=false;
   const dt=Math.min(.1,(t-last)/1000||0); last=t;
   if(mode==='sim'&&route){
     if(playing&&!arrived){d+=kmhSet/3.6*mult*dt; if(d>=total){d=total;arrived=true}}
