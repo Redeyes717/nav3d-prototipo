@@ -1520,6 +1520,13 @@ function buildTrees(c,R){
   if(!treesOn){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'landcover'}).concat(map.querySourceFeatures('openmaptiles',{sourceLayer:'landuse'}).filter(f=>/park|cemetery|grass/.test(f.properties.class||'')))}catch(e){}
   const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=60000;
+  // vegetazione solo entro 300 m dal percorso (senza percorso: 300 m dal veicolo), con una griglia di celle da 25 m
+  const VR=300, CS=25, near=new Set(), ck=(x,y)=>Math.floor(x/CS)+','+Math.floor(y/CS);
+  { const mark=(px,py)=>{const n=Math.ceil(VR/CS)+1, cx=Math.floor(px/CS), cy=Math.floor(py/CS); for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){const x=(cx+i+.5)*CS, y=(cy+j+.5)*CS; if(Math.hypot(x-px,y-py)<=VR+CS*.7) near.add((cx+i)+','+(cy+j))}};
+    const P=route?route.map(q=>[(q[0]-c[0])*kx,(q[1]-c[1])*ky]).filter(q=>Math.abs(q[0])<R+VR&&Math.abs(q[1])<R+VR):[[(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]];
+    if(route&&!P.length) P.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
+    const done=new Set(); for(let i=0;i<P.length;i++){const a=P[i], b=P[i+1]||a, L=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(L/CS));
+      for(let k=0;k<n;k++){const px=a[0]+(b[0]-a[0])*k/n, py=a[1]+(b[1]-a[1])*k/n, kk=ck(px,py); if(done.has(kk)) continue; done.add(kk); mark(px,py)}} }
   for(const f of fs){
     const sp=vegSpacing(f.properties); if(!sp) continue;
     const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
@@ -1534,7 +1541,7 @@ function buildTrees(c,R){
         const h1=hash(gx*.731,gy*1.37), h2=hash(gy*.513+3,gx*.917+1);
         if(sp>40&&h1>.35) continue; // nei prati solo qualche albero isolato
         if(hash(gx*.377+11,gy*.619+7)>treeDens) continue; // diradamento: densità scelta con lo slider
-        const x=(gx+.15+.7*h1)*sp-c[0]*kx, y=(gy+.15+.7*h2)*sp-c[1]*ky, dd=Math.hypot(x,y); if(dd>R) continue;
+        const x=(gx+.15+.7*h1)*sp-c[0]*kx, y=(gy+.15+.7*h2)*sp-c[1]*ky, dd=Math.hypot(x,y); if(dd>R||!near.has(ck(x,y))) continue;
         let ins=false; for(const r of rings){let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}if(k)ins=!ins}
         if(!ins) continue; seen.add(key);
         const pine=sp===13?h2<.5:h2<.25; // boschi misti, nei parchi soprattutto latifoglie
