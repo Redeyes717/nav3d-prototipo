@@ -789,11 +789,11 @@ function addRounded(st){
   map.addSource('shadows',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
   map.addSource('poishadow',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
   // ombre morbide (stile mappe 3D moderne): ombra portata molto tenue con bordi sfumati + alone scuro sfumato alla base di ogni edificio
-  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#2a3656','fill-opacity':.045,'fill-antialias':false}},'rb0');
-  for(const id of['shadows','poishadow']) map.addLayer({id:id+'-soft',type:'line',source:id,layout:{'line-join':'round'},paint:{'line-color':'#2a3656','line-opacity':.055,
+  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#2a3656','fill-opacity':.08,'fill-antialias':false}},'rb0');
+  for(const id of['shadows','poishadow']) map.addLayer({id:id+'-soft',type:'line',source:id,layout:{'line-join':'round'},paint:{'line-color':'#2a3656','line-opacity':.1,
     'line-width':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,52],'line-blur':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,52]}},'rb0');
   map.addSource('ao',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:2,tolerance:.2});
-  map.addLayer({id:'ao',type:'line',source:'ao',layout:{'line-join':'round'},paint:{'line-color':'#1d2740','line-opacity':.15,
+  map.addLayer({id:'ao',type:'line',source:'ao',layout:{'line-join':'round'},paint:{'line-color':'#1d2740','line-opacity':.26,
     'line-width':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,56],'line-blur':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,56]}},'rb0'); // alone alla base
   addPoiLayers(below);
   map.addSource('lm',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
