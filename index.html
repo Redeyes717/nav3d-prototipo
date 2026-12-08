@@ -824,7 +824,7 @@ function stageRun(){ const s=STAGEQ.shift(); if(s){const t=performance.now(); tr
   if(STAGEQ.length) requestAnimationFrame(()=>requestAnimationFrame(stageRun)); else stageBusy=false } // un fotogramma libero tra una tappa e l'altra
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
-  e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ') }
+  e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
 map.on('render',()=>{ if(!PERF.on) return; const t=performance.now(), f=PERF.frames; f.push(t); while(f.length&&t-f[0]>2000) f.shift(); if(!PERF.last||t-PERF.last>500){PERF.last=t;perfShow()} });
 function scheduleBuild(ms=400){ // a frequenza limitata: durante il caricamento non rimanda all'infinito
   if(buildPending&&ms>0) return;
@@ -881,6 +881,67 @@ function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli
   if(!detailOff){detailOff=true;msg(t('bld_zoom'),2500)}
   lastBuild=null; poiBuildRef=null;
 }
+// ---------- edifici nascosti: non vengono disegnati ----------
+// Un edificio si salta se è fuori dal campo visivo (es. dietro la freccia), oppure se è coperto da una montagna o da edifici più alti.
+// Il controllo si fa da 3 punti di vista: la camera adesso e la camera tra 175 e 350 m lungo il percorso, così fino al prossimo ricalcolo non manca nulla.
+// Sempre disegnati: gli edifici entro 150 m dalla freccia e quelli entro 260 m dalle prossime svolte (lì la camera guarda dall'alto).
+let cullOn=true, cullBrg=0, CULLST={tot:0,hid:0};
+window.__cull={st:()=>CULLST,set:v=>{cullOn=v;scheduleBuild(0)}}; // per i test
+function makeCull(c,kx,ky,BR,fs,src){
+  if(!cullOn||explore) return null;
+  const tr=map.transform, terr=!!map.getTerrain(), E0=terr?(tr.elevation||0):0;
+  const tz=ll=>{if(!terr) return 0; const e=map.queryTerrainElevation(ll); return e==null?null:e+E0};
+  const lat=map.getCenter().lat, mpp=40075016.686*Math.cos(lat*Math.PI/180)/(512*Math.pow(2,map.getZoom()));
+  const pit=map.getPitch()*Math.PI/180, Dm=tr.cameraToCenterDistance*mpp, camUp=Dm*Math.cos(pit), camBack=Dm*Math.sin(pit);
+  const fovV=(tr.fov||42)*Math.PI/180, asp=map.getCanvas().clientWidth/Math.max(1,map.getCanvas().clientHeight), HF=Math.atan(Math.tan(fovV/2)*asp)+20*Math.PI/180;
+  const L2=ll=>[(ll[0]-c[0])*kx,(ll[1]-c[1])*ky];
+  const views=[];
+  const addView=(ll,brgDeg)=>{const b=brgDeg*Math.PI/180, g=L2(ll), z0=tz(ll); views.push({x:g[0]-Math.sin(b)*camBack,y:g[1]-Math.cos(b)*camBack,z:(z0==null?E0:z0)+camUp,b,ter:null,occ:new Map()})};
+  const mc=map.getCenter(); addView([mc.lng,mc.lat],map.getBearing());
+  if(route){ for(const a of[175,350]){ const p=ptAt(d+a), p0=ptAt(d+a-15), p1=ptAt(d+a+15); addView(p,Math.atan2((p1[0]-p0[0])*kx,(p1[1]-p0[1])*ky)*180/Math.PI) } }
+  else { const b=map.getBearing()*Math.PI/180; for(const a of[175,350]) addView([mc.lng+Math.sin(b)*a/kx,mc.lat+Math.cos(b)*a/ky],map.getBearing()) }
+  const vg=L2(veh||[mc.lng,mc.lat]), keepPts=[[vg[0],vg[1],150]];
+  if(route&&mans) for(const m of mans){ if(m>d-60&&m<d+BR){const q=L2(ptAt(m)); keepPts.push([q[0],q[1],260])} }
+  const BIN=Math.PI/180, NB=360, bin=a=>((Math.floor(a/BIN)%NB)+NB)%NB, OBIN=BIN/4, ONB=1440, obin=a=>((Math.floor(a/OBIN)%ONB)+ONB)%ONB; // rilievo: 1°; edifici: 0,25°
+  const az=(v,x,y)=>Math.atan2(x-v.x,y-v.y); // 0 = nord, come il rilevamento della mappa
+  const dAng=(a,b)=>{let t=a-b; while(t>Math.PI)t-=2*Math.PI; while(t<-Math.PI)t+=2*Math.PI; return t};
+  // orizzonte del rilievo: per ogni grado di direzione, l'angolo massimo del terreno fino a ogni distanza
+  const DS=[30,50,75,100,130,170,220,280,350,430,520,620,740,880,1040,1220,1420,1650,1900];
+  if(terr) for(const v of views){ v.ter=new Map();
+    for(let k=-Math.ceil(HF/BIN)-3;k<=Math.ceil(HF/BIN)+3;k++){ const a=v.b+k*BIN, bi=bin(a), arr=[]; let m=-9;
+      for(const ds of DS){ const x=v.x+Math.sin(a)*ds, y=v.y+Math.cos(a)*ds, z=tz([c[0]+x/kx,c[1]+y/ky]); if(z!=null) m=Math.max(m,Math.atan2(z-v.z,ds)); arr.push(m) }
+      v.ter.set(bi,arr) } }
+  const terAt=(v,bi,dist)=>{const arr=v.ter&&v.ter.get(bi); if(!arr) return -9; let i=-1; while(i+1<DS.length&&DS[i+1]<dist) i++; return i<0?-9:arr[i]};
+  // edifici alti che coprono: solo palazzi (non le case basse), con l'angolo più basso del loro tetto (stima prudente)
+  for(const f of fs){ if(f.properties.hide_3d) continue;
+    const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
+    for(const poly of polys){ const r=poly[0], o=r[0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
+      let x=0,y=0,A=0; const n=r.length-1; if(n<3) continue;
+      for(let i=0;i<n;i++){x+=r[i][0];y+=r[i][1];A+=((r[i][0]-o[0])*kx)*((r[i+1][1]-o[1])*ky)-((r[i+1][0]-o[0])*kx)*((r[i][1]-o[1])*ky)} A=Math.abs(A)/2; x/=n; y/=n;
+      const PP=f.properties, real=src==='ovt'?(PP.height||(PP.num_floors?PP.num_floors*FLOOR:0)):(PP.render_height||0);
+      if(A<450&&(!real||real<=13.5)) continue; // casa: non conta come ostacolo
+      const h=simHeight(real,A,o[0],o[1])*bh; if(h<8) continue;
+      const g=L2([x,y]); let R=0; for(let i=0;i<n;i++) R=Math.max(R,Math.hypot((r[i][0]-x)*kx,(r[i][1]-y)*ky));
+      const zb=tz([x,y]); if(zb==null) continue; const Rin=Math.min(R*.5,Math.sqrt(A/Math.PI)*.8);
+      for(const v of views){ const dist=Math.hypot(g[0]-v.x,g[1]-v.y); if(dist<Rin+5) continue;
+        const a=az(v,g[0],g[1]); if(Math.abs(dAng(a,v.b))>HF+.2) continue;
+        const ang=Math.atan2(zb+h-v.z,dist+R), half=Math.asin(Math.min(1,Rin/dist));
+        for(let t=a-half+OBIN;t<=a+half-OBIN;t+=OBIN){ const bi=obin(t); if(!v.occ.has(bi)) v.occ.set(bi,[]); v.occ.get(bi).push([dist+R,ang]) } } } }
+  for(const v of views) for(const [bi,L] of v.occ){ L.sort((p,q)=>p[0]-q[0]); let m=-9; for(const q of L){m=Math.max(m,q[1]);q[1]=m} }
+  const occAt=(v,bi,dist)=>{const L=v.occ.get(bi); if(!L) return -9; let lo=0,hi=L.length; while(lo<hi){const mid=(lo+hi)>>1; if(L[mid][0]<dist) lo=mid+1; else hi=mid} return lo?L[lo-1][1]:-9};
+  const MARGIN=.6*Math.PI/180;
+  CULLST={tot:0,hid:0}; cullBrg=map.getBearing();
+  return (gx,gy,R,h)=>{ CULLST.tot++;
+    for(const k of keepPts) if(Math.hypot(gx-k[0],gy-k[1])<k[2]+R) return true;
+    let zb=null;
+    for(const v of views){ const dist=Math.hypot(gx-v.x,gy-v.y); if(dist<R+20) return true;
+      const a=az(v,gx,gy), half=Math.asin(Math.min(1,R/dist)); if(Math.abs(dAng(a,v.b))>HF+half) continue; // fuori dal campo visivo di questo punto di vista
+      if(zb===null){zb=tz([c[0]+gx/kx,c[1]+gy/ky]); if(zb==null) return true}
+      const near=Math.max(1,dist-R), top=Math.atan2(zb+h*bh-v.z,near);
+      for(let t=a-half;t<=a+half+1e-9;t+=OBIN){ if(Math.max(terAt(v,bin(t),near-15),occAt(v,obin(t),near-2))<top+MARGIN) return true }
+    }
+    CULLST.hid++; return false };
+}
 function buildRounded(){ PERF.t0=performance.now(); try{ return buildRounded_() } finally { PERF.set('Edifici',performance.now()-PERF.t0) } }
 function buildRounded_(){
   if(!detailAllowed()){clearDetail();return}
@@ -905,6 +966,7 @@ function buildRounded_(){
     if(Math.min(Math.hypot(...a),Math.hypot(...b))>1600) {if(cum[i]-d>1600)break;continue}
     segs.push([a,b]);}}
   const segDist=(px,py)=>{let m=1e9;for(const[a,b]of segs){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((px-a[0])*dx+(py-a[1])*dy)/L2;t=t<0?0:t>1?1:t;const e=Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);if(e<m)m=e}return m};
+  const CULL=makeCull(c,kx,ky,BR,fs,src);
   const IDC=new Map(); for(const f of fs){const id=f.id??f.properties.id; if(id==null) continue; const g=f.geometry.coordinates, k=JSON.stringify(f.geometry.type==='Polygon'?g[0][0]:g[0][0][0]); if(!IDC.has(id))IDC.set(id,new Set()); IDC.get(id).add(k)} // stesso edificio spezzato su più riquadri
   for(const f of fs){
     if(f.properties.hide_3d) continue;
@@ -928,6 +990,7 @@ function buildRounded_(){
       let cx=0,cy=0,rad2=0;for(let i=0;i<outer.length-1;i++){cx+=outer[i][0];cy+=outer[i][1]}cx/=outer.length-1;cy/=outer.length-1;
       for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
       const gx=cx+(o[0]-c[0])*kx, gy=cy+(o[1]-c[1])*ky;
+      if(CULL&&!CULL(gx,gy,rad2,h)) continue; // nascosto: non si disegna
       if(!isHouse){const ox=(o[0]-c[0])*kx,oy=(o[1]-c[1])*ky;BIG.push({r:outer.map(q=>[q[0]+ox,q[1]+oy]),x:gx,y:gy,R:rad2})} // per scartare tetti di case annidate in edifici
       if(isHouse){ // casa con tetto a falde: muri, finestre e tetto sono un unico oggetto 3D (disegnato da Three.js)
         HOUSES.push({ring:outer,o,h,dz:dzLL(toLL(outer,o,kx,ky)),hr,ci,fr:FRh,wall:C.pal[ci]});
@@ -2383,7 +2446,7 @@ function frame(t){
     const fv=+$('fov').value; if(Math.abs(map.transform.fov-fv)>.3) setFov(fv);
     if(!explore&&(!autoCam||!route||manFactor()===0)){if(Math.abs(camPitch-pitch)<.05)camPitch=pitch;if(Math.abs(camZoom-zoom)<.005)camZoom=zoom}}
   if(route&&d-lastPref>500) prefetchAhead();
-  if(!explore&&roundOn&&lastBuild&&Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350) scheduleBuild(100);
+  if(!explore&&roundOn&&lastBuild&&(Math.abs(veh[0]-lastBuild[0])*80000+Math.abs(veh[1]-lastBuild[1])*111000>350||(cullOn&&Math.abs(((map.getBearing()-cullBrg)%360+540)%360-180)>35))) scheduleBuild(100); // ricalcolo anche quando la camera ruota molto
   try{updateSky(dt)}catch(e){}
   if(arrowsOn&&mans.length&&t-lastGlow>50){lastGlow=t; // pulsazione delle frecce di svolta (periodo 1,2 s)
     const ph=(Math.sin(t/1000*Math.PI*2/1.2)+1)/2;
