@@ -1940,6 +1940,7 @@ function t3Layer(){
 // ---------- svincoli 3D a più livelli (stile B: carreggiate semitrasparenti, bordo colorato per livello, ombre) ----------
 // compaiono avvicinandosi a una manovra in un incrocio con strade su più livelli; il percorso è pieno, in blu
 const JV={ready:false,key:null,origin:null,alpha:0,has:false};
+function deckW(){const z=map.getZoom(), lat=map.getCenter().lat, mpp=40075016.686*Math.cos(lat*Math.PI/180)/(512*Math.pow(2,z)); return Math.max(2.2,Math.min(6,rwPx*mpp*1.15))}
 const JV_LV=7, JV_R=380, JV_FAR=1000, JV_W={motorway:11,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5};
 function buildJunctionScene(){
   const TH=THREE; JV.scene=new TH.Scene(); JV.cam=new TH.Camera();
@@ -1955,12 +1956,12 @@ function junctionBuild(at){
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'})}catch(e){}
   const L2=(p)=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky];
   // tratti di strada vicini alla manovra, con il loro livello (layer OSM; ponte senza layer = 1)
-  const segs=[], seen=new Set();
+  const segs=[], seen=new Set(), DW=deckW();
   for(const f of fs){ const P=f.properties, W=JV_W[P.class]; if(!W||P.brunnel==='tunnel') continue;
     const lvl=Math.max(0,Math.min(3,+P.layer||(P.brunnel==='bridge'?1:0)));
     const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
     for(const ln of lines){ const k=P.class+lvl+JSON.stringify(ln[0])+ln.length; if(seen.has(k)) continue; seen.add(k);
-      const pts=ln.map(L2); if(!pts.some(q=>Math.hypot(q[0],q[1])<JV_R)) continue; segs.push({pts,ll:ln,W:W*.9,lvl}) } }
+      const pts=ln.map(L2); if(!pts.some(q=>Math.hypot(q[0],q[1])<JV_R)) continue; segs.push({pts,ll:ln,W:DW,lvl}) } }
   if(!segs.some(s=>s.lvl>0)) return; // incrocio a raso: niente vista 3D
   // estremi di un tratto sollevato: se non toccano un altro tratto sollevato, la rampa scende a terra in 60 m
   const ends=new Map(); const ek=q=>Math.round(q[0])+','+Math.round(q[1]);
@@ -2082,7 +2083,7 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
     if(!nearRef(pts)){rails.push({pts,ll:pc.ln,W:pc.W});continue}
     {let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(L<10){rails.push({pts,ll:pc.ln,W:pc.W});continue}} // ponticelli sotto i 10 m: solo ringhiera
-    segs.push({pts,ll:pc.ln,W:pc.W*.9,lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03); return hm*sstep(Math.min(t,L-t)/r)}}) } // poco sopraelevato
+    segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03); return hm*sstep(Math.min(t,L-t)/r)}}) } // poco sopraelevato
   BRG.origin=c;
   if(rails.length){ // ringhiera blu (corrimano + montanti) e fascia laterale, come prima
     const P=[],Cc=[], cPar=new TH.Color(day?'#3d8eff':'#4f8fe8'), cFas=new TH.Color(day?'#dfe4ec':'#2c3554');
