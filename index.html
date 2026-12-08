@@ -1927,7 +1927,7 @@ const JV={ready:false,key:null,origin:null,alpha:0,has:false};
 const JV_LV=7, JV_R=380, JV_FAR=1000, JV_W={motorway:11,trunk:10,primary:9,secondary:8,tertiary:7,minor:6,service:4.5};
 function buildJunctionScene(){
   const TH=THREE; JV.scene=new TH.Scene(); JV.cam=new TH.Camera();
-  JV.mFill=new TH.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.62,side:TH.DoubleSide,depthWrite:false});
+  JV.mFill=new TH.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:1,side:TH.DoubleSide}); // corpo pieno
   JV.mRoute=new TH.MeshBasicMaterial({color:0x1484ff,transparent:true,opacity:.95,side:TH.DoubleSide,depthWrite:false});
   JV.mEdge=new TH.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95});
   JV.mShadow=new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.16,depthWrite:false});
@@ -1953,30 +1953,49 @@ function junctionBuild(at){
   const rp=[]; {const i0=idxAt(Math.max(0,at-JV_R)),i1=idxAt(Math.min(total,at+JV_R)); for(let i=i0;i<=i1+1&&i<route.length;i++) rp.push(L2(route[i]))}
   const nearRoute=(q)=>{let b=1e9;for(let i=0;i<rp.length-1;i++){const a=rp[i],bb=rp[i+1],dx=bb[0]-a[0],dy=bb[1]-a[1],L=dx*dx+dy*dy||1;let t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L;t=t<0?0:t>1?1:t;b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b};
   const sv=shadowOK()?shadowVec():[-.55,-.35];
-  const F=[],FC=[],RT=[],E=[],EC=[],SH=[];
-  const lvCol=[new TH.Color(day?0x9ec2ff:0x7fa6e6),new TH.Color(0xffd27a),new TH.Color(0xff9ad5),new TH.Color(0x9ff0c0)];
-  const body=new TH.Color(day?0x6f9ad8:0x3a5a9a), sideC=new TH.Color(day?0x5a7fb8:0x2a3f70);
+  // strade sopraelevate realistiche: asfalto, spessore in cemento, barriere new jersey, strisce bianche, piloni e ombra
+  const F=[],FC=[],E=[],EC=[],SH=[];
+  const cAsph=new TH.Color(day?0x5d6372:0x262c40), cSide=new TH.Color(day?0xc9cdd4:0x3a4260), cUnder=new TH.Color(day?0x8d929c:0x1e2336),
+        cBar=new TH.Color(day?0xe4e6ea:0x4a5374), cPil=new TH.Color(day?0xb9bec7:0x2e3550), cRoute=new TH.Color(0x1f86ff), cLine=new TH.Color(day?0xffffff:0xc9d3ee);
+  const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
+  const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
+  const TH_=1.3, BAR=.85;
   for(const s of segs){ if(s.lvl===0) continue; // le strade a raso le disegna già la mappa: in 3D solo i livelli sopraelevati
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
-    const freeA=s.lvl>0&&(ends.get(ek(s.pts[0]))||0)<2, freeB=s.lvl>0&&(ends.get(ek(s.pts[n-1]))||0)<2;
+    const freeA=(ends.get(ek(s.pts[0]))||0)<2, freeB=(ends.get(ek(s.pts[n-1]))||0)<2;
     const H=i=>{let h=s.lvl*JV_LV; if(freeA) h*=Math.min(1,cum[i]/60); if(freeB) h*=Math.min(1,(Ltot-cum[i])/60); return h};
     const Z=s.ll.map(p=>{if(!terr) return 0; const e=map.queryTerrainElevation(p); return e==null?0:e+base});
     const onR=s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
-    const Lf=[],Rg=[],Hs=[];
-    for(let i=0;i<n;i++){const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,nx=-dy/l*s.W/2,ny=dx/l*s.W/2,h=H(i),z=Z[i]+h+.35;
-      Lf.push([s.pts[i][0]+nx,-(s.pts[i][1]+ny),z]); Rg.push([s.pts[i][0]-nx,-(s.pts[i][1]-ny),z]); Hs.push(h)}
-    const tgt=onR?RT:F, ec=onR?new TH.Color(0xffffff):lvCol[s.lvl%4];
+    const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+      return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
+    const w=s.W/2;
     for(let i=0;i<n-1;i++){
-      const tri=[Lf[i],Rg[i],Rg[i+1],Lf[i],Rg[i+1],Lf[i+1]]; for(const v of tri){tgt.push(...v); if(!onR)FC.push(body.r,body.g,body.b)}
-      if(Hs[i]>1||Hs[i+1]>1) for(const Ed of[Lf,Rg]){const a=Ed[i],b=Ed[i+1]; for(const v of[a,b,[b[0],b[1],b[2]-.8],a,[b[0],b[1],b[2]-.8],[a[0],a[1],a[2]-.8]]){tgt.push(...v); if(!onR)FC.push(sideC.r,sideC.g,sideC.b)}}
-      for(const Ed of[Lf,Rg]){E.push(...Ed[i],...Ed[i+1]);EC.push(ec.r,ec.g,ec.b,ec.r,ec.g,ec.b)}
-      if(Hs[i]>.5||Hs[i+1]>.5){ // ombra sul terreno nella direzione opposta al sole
-        const q=(v,h)=>[v[0]+sv[0]*h,v[1]-sv[1]*h,v[2]-h-.3]; SH.push(...q(Lf[i],Hs[i]),...q(Rg[i],Hs[i]),...q(Rg[i+1],Hs[i+1]),...q(Lf[i],Hs[i]),...q(Rg[i+1],Hs[i+1]),...q(Lf[i+1],Hs[i+1]))}
+      const h0=H(i),h1=H(i+1); if(h0<.3&&h1<.3) continue;
+      const L0=off(i,w,0),L1=off(i+1,w,0),R0=off(i,-w,0),R1=off(i+1,-w,0);
+      const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
+      quad(cAsph,L0,R0,R1,L1);                 // asfalto
+      quad(cSide,L0,L1,Lb1,Lb0); quad(cSide,R0,R1,Rb1,Rb0); // spessore laterale in cemento
+      quad(cUnder,Lb0,Rb0,Rb1,Lb1);            // intradosso
+      for(const sd of[1,-1]){ // barriere new jersey sui due lati
+        const o1=sd*w, o2=sd*(w-.35), a=off(i,o1,0),b=off(i+1,o1,0),c3=off(i+1,o1,BAR),d3=off(i,o1,BAR),e=off(i,o2,0),f2=off(i+1,o2,0),g=off(i+1,o2,BAR),h=off(i,o2,BAR);
+        quad(cBar,a,b,c3,d3); quad(cBar,e,f2,g,h); quad(cBar,d3,c3,g,h);
+      }
+      if(onR){const a=off(i,1.6,.04),b=off(i+1,1.6,.04),c3=off(i+1,-1.6,.04),d3=off(i,-1.6,.04); quad(cRoute,a,d3,c3,b)} // il tuo percorso: fascia blu sull'asfalto
+      for(const o of[w-.7,-(w-.7)]){const a=off(i,o,.05),b=off(i+1,o,.05);E.push(...a,...b);EC.push(cLine.r,cLine.g,cLine.b,cLine.r,cLine.g,cLine.b)} // strisce bianche di bordo
+      if(h0>.5||h1>.5){ // ombra sul terreno, nella direzione opposta al sole
+        const q=(v,hh)=>[v[0]+sv[0]*hh,v[1]-sv[1]*hh,v[2]-hh-.3]; SH.push(...q(L0,h0),...q(R0,h0),...q(R1,h1),...q(L0,h0),...q(R1,h1),...q(L1,h1))}
+    }
+    // piloni ogni ~25 m dove la strada è alta
+    for(let t=12;t<Ltot;t+=25){ let i=0; while(i<n-2&&cum[i+1]<t) i++; const hh=H(i); if(hh<3) continue;
+      const k=(t-cum[i])/((cum[i+1]-cum[i])||1), x=s.pts[i][0]+(s.pts[i+1][0]-s.pts[i][0])*k, y=s.pts[i][1]+(s.pts[i+1][1]-s.pts[i][1])*k, zt=Z[i]+hh+.35-TH_, zb=Z[i]-.5;
+      const dx=s.pts[i+1][0]-s.pts[i][0], dy=s.pts[i+1][1]-s.pts[i][1], l=Math.hypot(dx,dy)||1, ux=dx/l*.7, uy=dy/l*.7, vx=-dy/l*w*.45, vy=dx/l*w*.45;
+      const c4=[[x-ux-vx,y-uy-vy],[x+ux-vx,y+uy-vy],[x+ux+vx,y+uy+vy],[x-ux+vx,y-uy+vy]].map(p=>[p[0],-p[1]]);
+      for(let e=0;e<4;e++){const a=c4[e],b=c4[(e+1)%4]; quad(e%2?cPil:cSide,[a[0],a[1],zb],[b[0],b[1],zb],[b[0],b[1],zt],[a[0],a[1],zt])}
+      const q=(p,hh2)=>[p[0]+sv[0]*hh2,p[1]-sv[1]*hh2,Z[i]+.05]; SH.push(...q(c4[0],0),...q(c4[1],0),...q(c4[2],hh),...q(c4[0],0),...q(c4[2],hh),...q(c4[3],hh));
     }
   }
-  const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===JV.mShadow?0:mat===JV.mRoute?2:1;JV.scene.add(m);JV.meshes.push(m)};
-  JV.mShadow.opacity=day?.16:.3;
-  mk(SH,null,JV.mShadow); mk(F,FC,JV.mFill); mk(RT,null,JV.mRoute); mk(E,EC,JV.mEdge,true);
+  const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===JV.mShadow?0:1;JV.scene.add(m);JV.meshes.push(m)};
+  mk(SH,null,JV.mShadow); mk(F,FC,JV.mFill); mk(E,EC,JV.mEdge,true);
   JV.has=true;
 }
 function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costruisce lo svincolo della manovra in arrivo
@@ -1989,7 +2008,7 @@ function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costrui
 }
 function renderJunction(L,matrix){
   if(!JV.ready||!JV.has||JV.alpha<.02||!JV.origin) return; const TH=THREE;
-  JV.mFill.opacity=.62*JV.alpha; JV.mRoute.opacity=.95*JV.alpha; JV.mEdge.opacity=.95*JV.alpha; JV.mShadow.opacity=(C===THEMES.day?.16:.3)*JV.alpha;
+  JV.mFill.opacity=JV.alpha; JV.mFill.transparent=JV.alpha<.99; JV.mEdge.opacity=.95*JV.alpha; JV.mShadow.opacity=(C===THEMES.day?.22:.35)*JV.alpha;
   const mc=maplibregl.MercatorCoordinate.fromLngLat(JV.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
   JV.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
   L.renderer.render(JV.scene,JV.cam); map.triggerRepaint();
