@@ -512,7 +512,7 @@ function scaleW(id,k){ // allarga i contorni moltiplicando i valori della larghe
 function recolor(){
   try{setupWater(map.getStyle())}catch(e){} // l'acqua cambia colori con giorno/notte
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof|traffic|trf|wv-|ao)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof|traffic|trf|wv-)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -692,7 +692,7 @@ function updateSun(){
 }
 const shadowOK=()=>shadowsOn&&SUN.alt>1.5&&C===THEMES.day;
 function shadowVec(){ // spostamento dell'ombra per ogni metro di altezza (metri est, metri nord)
-  const k=Math.min(.9,.35/Math.tan(Math.max(10,SUN.alt)*Math.PI/180)), d=(SUN.az+180)*Math.PI/180; return [Math.sin(d)*k,Math.cos(d)*k]; // ombre corte e morbide, raccolte attorno agli edifici
+  const k=Math.min(6,1/Math.tan(SUN.alt*Math.PI/180)), d=(SUN.az+180)*Math.PI/180; return [Math.sin(d)*k,Math.cos(d)*k];
 }
 // sui pendii la mappa appoggia ogni volume alla quota del suo baricentro: il lato a monte finirebbe sotto terra.
 // Calcoliamo di quanto il terreno sale sotto la pianta e alziamo il volume di altrettanto.
@@ -788,13 +788,7 @@ function addRounded(st){
     map.addLayer({id,type:'fill-extrusion',source:id,paint:{}},below);styleExt(id)});
   map.addSource('shadows',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
   map.addSource('poishadow',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
-  // ombre morbide (stile mappe 3D moderne): ombra portata molto tenue con bordi sfumati + alone scuro sfumato alla base di ogni edificio
-  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#2a3656','fill-opacity':.08,'fill-antialias':false}},'rb0');
-  for(const id of['shadows','poishadow']) map.addLayer({id:id+'-soft',type:'line',source:id,layout:{'line-join':'round'},paint:{'line-color':'#2a3656','line-opacity':.1,
-    'line-width':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,52],'line-blur':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,52]}},'rb0');
-  map.addSource('ao',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:2,tolerance:.2});
-  map.addLayer({id:'ao',type:'line',source:'ao',layout:{'line-join':'round'},paint:{'line-color':'#1d2740','line-opacity':.26,
-    'line-width':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,56],'line-blur':['interpolate',['exponential',2],['zoom'],15,3,18,16,20,56]}},'rb0'); // alone alla base
+  for(const id of['shadows','poishadow']) map.addLayer({id,type:'fill',source:id,paint:{'fill-color':'#2a3656','fill-opacity':.1,'fill-antialias':false}},'rb0'); // a terra, sotto edifici e percorso
   addPoiLayers(below);
   map.addSource('lm',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
   map.addLayer({id:'lm',type:'fill-extrusion',source:'lm',paint:{'fill-extrusion-color':['get','col'],'fill-extrusion-base':['+',['get','b'],['case',['>',['get','b'],0],['coalesce',['get','dz'],0],0]],'fill-extrusion-height':['+',['get','h'],['coalesce',['get','dz'],0]],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
@@ -865,7 +859,7 @@ let detailOff=false;
 function setOvtLoading(on){for(const id of['ovt-load','ovt-load-parts'])try{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none')}catch(e){}}
 function clearDetail(){ // svuota edifici, finestre, monumenti, alberi e modelli dei servizi e smette di scaricare gli edifici
   const E={type:'FeatureCollection',features:[]};
-  for(const id of [...RB,'win','win-t','roof','lm','trees','poi3d','poiground','shadows','poishadow','ao']) map.getSource(id)&&map.getSource(id).setData(E);
+  for(const id of [...RB,'win','win-t','roof','lm','trees','poi3d','poiground','shadows','poishadow']) map.getSource(id)&&map.getSource(id).setData(E);
   if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}
   if(RF.ready) roofsFill(veh,[],1,1);
   for(const m of poiMk.values()) m.remove(); poiMk.clear();
@@ -884,7 +878,7 @@ function buildRounded(){
     BR=Math.min(NAV_R,Math.max(300,...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(q=>hav(c,[q.lng,q.lat]))));
   }
   lastBuild=c;
-  updateSun(); const SV=shadowOK()?shadowVec():null, SH=[], AO=[];
+  updateSun(); const SV=shadowOK()?shadowVec():null, SH=[];
   const poiCand=poiOn?[...pois.values()].filter(q=>hav(c,q.p)<BR+200):[];
   let fs=[], src='osm';
   if(ovtLayer&&map.getSource('ovt')){try{fs=map.querySourceFeatures('ovt',{sourceLayer:ovtLayer});src='ovt'}catch(e){fs=[]}}
@@ -924,13 +918,11 @@ function buildRounded(){
       if(isHouse){ // casa con tetto a falde: muri, finestre e tetto sono un unico oggetto 3D (disegnato da Three.js)
         HOUSES.push({ring:outer,o,h,dz:dzLL(toLL(outer,o,kx,ky)),hr,ci,fr:FRh,wall:C.pal[ci]});
         if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,0,h*bh,SV),o,kx,ky)]}});
-        AO.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky)]}});
         continue;
       }
       if(segs.length&&segDist(gx,gy)-rad2<NEAR_M){
         L[3].push({type:'Feature',properties:{h,b:base,t:h,c:ci,dz:dzLL(toLL(outer,o,kx,ky))},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
         if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
-        if(!base) AO.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky)]}});
         continue;
       }
       const dz=dzLL(toLL(outer,o,kx,ky));
@@ -941,7 +933,6 @@ function buildRounded(){
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
       }
       if(SV) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(shadowRing(outer,base*bh,h*bh,SV),o,kx,ky)]}});
-      if(!base) AO.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky)]}});
       L[0].push({type:'Feature',properties:{h:tall?h-.9:h,b:base,t:h,c:ci,dz},geometry:{type:'Polygon',coordinates:[toLL(outer,o,kx,ky),...holes.map(r=>toLL(r,o,kx,ky))]}});
       if(tall){
         L[1].push({type:'Feature',properties:{h:h-.3,b:base,t:h,c:ci,dz},geometry:{type:'Polygon',coordinates:[toLL(inset(outer,.55),o,kx,ky)]}});
@@ -967,7 +958,6 @@ function buildRounded(){
     for(const f of LM) if(f.properties.sh) SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[shadowFromLL(f.geometry.coordinates[0],f.properties.b,f.properties.sh,SV)]}});
   }
   map.getSource('shadows')&&map.getSource('shadows').setData({type:'FeatureCollection',features:SH});
-  map.getSource('ao')&&map.getSource('ao').setData({type:'FeatureCollection',features:AO});
   const inPoly=(x,y,r)=>{let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
   // tetti solo su case "pulite": niente tetto se la casa si sovrappone a un palazzo, a un'altra casa più grande,
   // o se l'edificio arriva spezzato su più riquadri della mappa (ogni pezzo avrebbe un suo tetto storto)
