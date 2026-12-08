@@ -553,7 +553,7 @@ function recolorExtras(){
   if(typeof t3Theme==='function') t3Theme();
   document.body.classList.toggle('day',C===THEMES.day);
 }
-function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras();if(typeof scheduleBuild==='function')scheduleBuild(0)}
+function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras();try{JV.has=false;JV.tries=0;JV.tried=0}catch(e){}if(typeof scheduleBuild==='function')scheduleBuild(0)}
 setInterval(()=>{if(themeMode==='auto'&&C!==THEMES[autoTheme()])setTheme('auto')},60000);
 // ---------- rilievo DEM (AWS Terrain Tiles, formato Terrarium, gratuito) ----------
 const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
@@ -2013,10 +2013,11 @@ function smoothLine(pts,ll){
 const sstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}; // salita/discesa morbida
 function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const TH=THREE;
-  // stile "plastico": piano chiaro (un pastello per livello), spessore sottile, bordi sottilissimi, piloni cilindrici snelli, ombra
+  // stessa grafica della strada sulla mappa: piano col colore della strada (o del percorso), bordi col colore del contorno, spessore sottile, piloni snelli, ombra
   const F=[],FC=[],E=[],EC=[],SH=[];
-  const LVD=day?[0xfbfbf8,0xf7f4ec,0xf3f0f7,0xeef5ee]:[0x8e93a6,0x9b95ae,0x938c78,0x86998e];
-  const cRoute=new TH.Color(day?0x3a9bff:0x2f6fd6), cRouteSide=new TH.Color(day?0x1a6fd6:0x1d4e9e), cLine=new TH.Color(day?0xd7d9de:0xb9bfe0), cPil=new TH.Color(day?0xc5c9d0:0x262d46);
+  const RS=roadStyle()||{road:C.road,casing:C.casing};
+  const cRoad=new TH.Color(RS.road), cCas=new TH.Color(RS.casing), cCasSide=new TH.Color(RS.casing).multiplyScalar(.78),
+        cRoute=new TH.Color(C.route), cRouteC=new TH.Color(C.routeC).lerp(new TH.Color(C.route),.2), cPil=new TH.Color(day?0xc5c9d0:0x262d46);
   const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
   const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
   const TH_=.45;
@@ -2033,14 +2034,16 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
     const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
       return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
-    const w=s.W/2, cTop=onR?cRoute:new TH.Color(LVD[s.lvl%4]), cSide=onR?cRouteSide:new TH.Color(LVD[s.lvl%4]).multiplyScalar(day?.86:.78);
+    const w=s.W/2, bw=Math.max(.25,w*.22), cTop=onR?cRoute:cRoad, cw=Math.max(.12,(w-bw)*.22);
     for(let i=0;i<n-1;i++){
       const h0=H(i),h1=H(i+1); if(h0<.3&&h1<.3) continue;
       const L0=off(i,w,0),L1=off(i+1,w,0),R0=off(i,-w,0),R1=off(i+1,-w,0);
       const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
-      quad(cTop,L0,R0,R1,L1);                                  // piano (blu se è il tuo percorso)
-      quad(cSide,L0,L1,Lb1,Lb0); quad(cSide,R0,R1,Rb1,Rb0);    // spessore sottile
-      for(const o of[w,-w]){const a=off(i,o,.03),b=off(i+1,o,.03);E.push(...a,...b);EC.push(cLine.r,cLine.g,cLine.b,cLine.r,cLine.g,cLine.b)} // bordo sottilissimo
+      const Li0=off(i,w-bw,0),Li1=off(i+1,w-bw,0),Ri0=off(i,-(w-bw),0),Ri1=off(i+1,-(w-bw),0);
+      quad(cTop,Li0,Ri0,Ri1,Li1);                              // piano: colore della strada, o del percorso se ci passi
+      quad(cCas,L0,Li0,Li1,L1); quad(cCas,Ri0,R0,R1,Ri1);      // bordi: colore del contorno della strada
+      if(onR){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
+      quad(cCasSide,L0,L1,Lb1,Lb0); quad(cCasSide,R0,R1,Rb1,Rb0); // spessore sottile
       if(h0>.5||h1>.5){ // ombra sul terreno, nella direzione opposta al sole
         const q=(v,hh)=>[v[0]+sv[0]*hh,v[1]-sv[1]*hh,v[2]-hh-.3]; SH.push(...q(L0,h0),...q(R0,h0),...q(R1,h1),...q(L0,h0),...q(R1,h1),...q(L1,h1))}
     }
