@@ -1642,10 +1642,8 @@ function buildTrees(c,R){
         const x=(gx+.15+.7*h1)*g-c[0]*kx, y=(gy+.15+.7*h2)*g-c[1]*ky, dd=Math.hypot(x,y); if(dd>R) continue;
         let ins=false; for(const r of rings){let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}if(k)ins=!ins}
         if(!ins) continue; const rd=routeDist(x,y); if(rd<V_IN||rd>V_OUT) continue; seen.add(key);
-        const pine=sp===13?h2<.5:h2<.25; // boschi misti, nei parchi soprattutto latifoglie
         const h3=hash(gx*1.7+5,gy*2.3+2);
-        const spc=sp===13?(h2<.45?'conifer':h2<.55?'umbrella':'oak'):(h2<.18?'umbrella':h2<.32?'cypress':h2<.4?'conifer':'oak');
-        cand.push({x,y,dd,pine,sp:spc,lo:rd>=70,h1,h2,h3,rot:h3*6.283,s:.75+.55*hash(gx*2.1,gy*.3)});
+        cand.push({x,y,dd,h1,h2,h3,rot:h3*6.283,s:(.85+.25*hash(gx*2.1,gy*.3))*(.9+.4*Math.min(1,Math.max(0,(rd-40)/110)))}); // stesso modello: più grande man mano che ci si allontana dal percorso
       }
     }
   }
@@ -1655,18 +1653,10 @@ function buildTrees(c,R){
   const disc=(x,y,r,n=9)=>{const o=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2+.3;o.push([c[0]+(x+Math.cos(a)*r)/kx,c[1]+(y+Math.sin(a)*r)/ky])}o.push(o[0]);return o};
   const part=(x,y,r,b,h,s,n)=>F.push({type:'Feature',properties:{b,h,s},geometry:{type:'Polygon',coordinates:[disc(x,y,r,n)]}});
   for(const q of cand.slice(0,TREE_MAX)){
-    const s=q.s, far=q.dd>450; // gli alberi lontani con meno pezzi
-    if(q.pine){
-      part(q.x,q.y,.25*s,0,1*s,'t',5);
-      part(q.x,q.y,2.2*s,1*s,3.2*s,'p');
-      if(!far) part(q.x,q.y,1.55*s,3.2*s,5.3*s,'p2');
-      part(q.x,q.y,(far?1.2:.9)*s,(far?3.2:5.3)*s,7.2*s,'p');
-      if(!far) part(q.x,q.y,.35*s,7.2*s,8.6*s,'p2',5);
-    }else{
+    const s=q.s;
       part(q.x,q.y,.35*s,0,1.3*s,'t',5);
       part(q.x,q.y,3.1*s,1.3*s,4.1*s,'o1',10);
       part(q.x,q.y,2.2*s,4.1*s,5.5*s,'o2');
-    }
   }
   src.setData({type:'FeatureCollection',features:F});
 }
@@ -1995,29 +1985,13 @@ function t3Geoms(){
     for(const g of list){pos.set(g.attributes.position.array,o*3);nor.set(g.attributes.normal.array,o*3);col.set(g.attributes.color.array,o*3);o+=g.attributes.position.count}
     const m=new TH.BufferGeometry(); m.setAttribute('position',new TH.BufferAttribute(pos,3)); m.setAttribute('normal',new TH.BufferAttribute(nor,3)); m.setAttribute('color',new TH.BufferAttribute(col,3)); return m;
   }
-  const T=(g,x,y,z)=>{g.translate(x,y,z);return g}, BARK='#5b4030', BARK2='#7a6250';
-  const trunk=(r0,r1,h,col=BARK)=>T(prep(new TH.CylinderGeometry(r1,r0,h,7,1),col,{dark:.4,var_:.1}),0,0,h/2);
-  const blob=(r,det,sx,sy,sz,x,y,z,col,seed,jit)=>{const g=new TH.IcosahedronGeometry(r,det);g.scale(sx,sz,sy);return T(prep(g,col,{jit,seed,dark:.35,var_:.22}),x,y,z)};
-  // pino / abete: coni sovrapposti con bordi irregolari
-  const conifer=merge([trunk(.32,.18,1.2),
-    ...[[2.6,3.8,.4],[2.1,3.4,2.1],[1.55,3,3.7],[1,2.4,5.2],[.5,1.8,6.4]].map(([r,h,z],i)=>T(prep(new TH.ConeGeometry(r,h,11,2,true),'#3f7a45',{jit:.35,seed:i+3,dark:.5,var_:.25}),0,0,z+h/2))]);
-  // pino domestico (pino a ombrello): tronco alto e nudo, chioma larga e piatta
-  const umbrella=merge([trunk(.38,.24,3.6,BARK2),T(prep(new TH.CylinderGeometry(.12,.18,2.2,5),BARK2,{dark:.3}),.9,0,3.8),T(prep(new TH.CylinderGeometry(.12,.18,2.2,5),BARK2,{dark:.3}),-.8,.4,3.7),
-    blob(1,2,4.4,4.1,1.35,0,0,4.8,'#55894a',11,.5),blob(1,1,2.4,2.2,.9,1.9,.9,5.3,'#5f9550',12,.4),blob(1,1,2.2,2.3,.85,-1.8,-1,5.2,'#4f8346',13,.4)]);
-  // quercia: tronco robusto e chioma a più masse tondeggianti
-  const oak=merge([trunk(.5,.32,1.6),T(prep(new TH.CylinderGeometry(.14,.24,2.6,5),BARK,{dark:.3}),.7,.3,2.0),
-    blob(2.5,2,1,1,.85,0,0,3.5,'#6c9f4f',21,.6),blob(1.8,1,1,1,.9,1.6,.8,4.2,'#7bb15a',22,.5),blob(1.7,1,1,1,.9,-1.5,.9,3.9,'#62964b',23,.5),
-    blob(1.6,1,1,1,.9,.4,-1.6,4.0,'#70a553',24,.5),blob(1.5,1,1,1,.9,0,.2,5.3,'#82b862',25,.45)]);
-  // cipresso: colonna stretta e affusolata
-  const cypress=merge([trunk(.22,.15,.6),blob(1,2,1.15,1.15,4.6,0,0,4.6,'#3a6a44',31,.18),blob(1,1,.75,.75,1.6,0,0,8.7,'#437449',32,.12)]);
-  // versioni leggere (circa 10 volte meno triangoli) per gli alberi a 70-140 m dal percorso
-  const trunkLo=(r0,r1,h,col=BARK)=>T(prep(new TH.CylinderGeometry(r1,r0,h,4,1,true),col,{dark:.4,var_:.1}),0,0,h/2);
-  const blobLo=(r,sx,sy,sz,x,y,z,col,seed)=>{const g=new TH.IcosahedronGeometry(r,0);g.scale(sx,sz,sy);return T(prep(g,col,{seed,dark:.35,var_:.22}),x,y,z)};
-  const conifer_lo=merge([trunkLo(.32,.18,1.2),T(prep(new TH.ConeGeometry(2.5,4.4,5,1,true),'#3f7a45',{seed:3,dark:.5,var_:.2}),0,0,.4+2.2),T(prep(new TH.ConeGeometry(1.5,4,4,1,true),'#3f7a45',{seed:5,dark:.5,var_:.2}),0,0,3.6+2)]);
-  const umbrella_lo=merge([trunkLo(.38,.24,3.6,BARK2),blobLo(1,4.6,4.3,1.4,0,0,4.9,'#55894a',11)]);
-  const oak_lo=merge([trunkLo(.5,.32,1.6),blobLo(2.6,1.15,1.15,.95,0,0,3.7,'#6c9f4f',21),blobLo(1.7,1,1,.9,.4,.2,5.1,'#7bb15a',25)]);
-  const cypress_lo=merge([trunkLo(.22,.15,.6),blobLo(1,1.15,1.15,5,0,0,4.9,'#3a6a44',31)]);
-  return {conifer,umbrella,oak,cypress,conifer_lo,umbrella_lo,oak_lo,cypress_lo};
+  const T=(g,x,y,z)=>{g.translate(x,y,z);return g};
+  // un solo modello per tutti gli alberi: tronco sottile e chioma tonda a uovo, verde acqua, con qualche bozza (~150 triangoli)
+  const blob=(r,det,sx,sy,sz,x,y,z,col,seed,jit)=>{const g=new TH.IcosahedronGeometry(r,det);g.scale(sx,sz,sy);return T(prep(g,col,{jit,seed,dark:.38,var_:.14}),x,y,z)};
+  const tree=merge([T(prep(new TH.CylinderGeometry(.14,.22,2.2,6,1,true),'#6b4a35',{dark:.35,var_:.08}),0,0,1.1),
+    blob(1.7,1,1,1,1.2,0,0,3.9,'#2f9b86',41,.28),
+    blob(1,0,1,1,1,.85,.35,3.3,'#2c9380',42,.2),blob(1,0,1,1,1,-.75,.55,3.5,'#2c9380',43,.2),blob(1,0,.9,.9,.9,.1,-.85,3.2,'#2a8f7c',44,.2)]);
+  return {tree};
 }
 function t3Layer(){
   return {id:'trees3d',type:'custom',renderingMode:'3d',
@@ -2355,16 +2329,15 @@ function t3Theme(){
 }
 function t3Fill(c,trees,kx,ky){
   const TH=THREE, M=new TH.Matrix4(), Q=new TH.Quaternion(), S=new TH.Vector3(), P=new TH.Vector3(), Z=new TH.Vector3(0,0,1), col=new TH.Color();
-  T3.origin=c; const cnt={conifer:0,umbrella:0,oak:0,cypress:0,conifer_lo:0,umbrella_lo:0,oak_lo:0,cypress_lo:0}; let sc=0;
+  T3.origin=c; const cnt={tree:0}; let sc=0;
   const terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0;
-  const SH={conifer:2.6,umbrella:4.4,oak:3.4,cypress:1.3};
   for(const q of trees){
-    const k=q.lo?q.sp+'_lo':q.sp, im=T3.meshes[k]; if(!im||cnt[k]>=2500) continue;
+    const k='tree', im=T3.meshes[k]; if(!im||cnt[k]>=2500) continue;
     let z=0; if(terr){const e=map.queryTerrainElevation([c[0]+q.x/kx,c[1]+q.y/ky]);z=e==null?0:e+base}
     Q.setFromAxisAngle(Z,q.rot); S.set(q.s,q.s,q.s*(.9+.25*q.h3)); P.set(q.x,-q.y,z); // y verso sud come le coordinate Mercator
     M.compose(P,Q,S); im.setMatrixAt(cnt[k],M);
     col.setRGB(.88+.24*q.h3,.9+.2*q.h1,.86+.2*q.h2); im.setColorAt(cnt[k],col); cnt[k]++;
-    if(sc<6000){const r=SH[q.sp]*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
+    if(sc<6000){const r=1.9*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
   }
   for(const k in T3.meshes){const im=T3.meshes[k];im.count=cnt[k];im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true}
   T3.shadow.count=sc;T3.shadow.instanceMatrix.needsUpdate=true;
