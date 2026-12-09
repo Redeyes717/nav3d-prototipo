@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Prototipo grafico navigazione 3D – tema 2: tema unico neon (nero + ciano, scia arancio). Mappe: OpenFreeMap (OSM), percorso: OSRM demo. */
-:root{--bg:#05070c;--panel:rgba(5,7,12,.86);--ink:#dff9ff;--mute:#6fa9b8;--route:#38d6ff;--accent:#2ee6ff;--warn:#ff6a1a;--neon:#2ee6ff}
+:root{--bg:#05070c;--panel:rgba(5,7,12,.86);--ink:#dff9ff;--mute:#6fa9b8;--route:#38d6ff;--accent:#5ff4ff;--warn:#ff6a1a;--neon:#5ff4ff}
 *{box-sizing:border-box}
 button,input,select,textarea{font-family:inherit}
 html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4 Futura,'Futura PT',Jost,system-ui,sans-serif;overflow:hidden}
@@ -43,7 +43,7 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 .halo{transform-origin:60px 60px;animation:pulse 2.2s ease-out infinite}
 @keyframes pulse{0%{opacity:.55;transform:scale(.6)}100%{opacity:0;transform:scale(1.6)}}
 /* HUD */
-.card{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(46,230,255,.4);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.card{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(95,244,255,.4);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #turn{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;display:flex;gap:14px;align-items:center;padding:12px 18px 12px 12px;max-width:min(560px,calc(100% - 150px))}
 #turn>div:last-child{min-width:0}
 #perf{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);background:rgba(10,16,30,.78);color:#e8f0ff;font:600 12px/1.45 ui-monospace,Menlo,monospace;padding:6px 12px;border-radius:10px;pointer-events:none;text-align:center;z-index:5;max-width:70vw}#perf b{color:#7dffb0;font-size:14px}
@@ -51,8 +51,8 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 /* nome della via che stai percorrendo, in basso al centro sopra i pulsanti: pillola scura con bordo e testo blu */
 #street{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);max-width:min(70vw,560px);transition:bottom .2s;
   padding:5px 22px 6px;border-radius:999px;border:2px solid var(--neon);background:rgba(5,7,12,.82);color:var(--neon);text-transform:uppercase;letter-spacing:1.5px;font-weight:700;font-size:22px;letter-spacing:.2px;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 0 12px rgba(46,230,255,.45),inset 0 0 8px rgba(46,230,255,.18)} /* il testo resta dentro il riquadro */
-#turn .ic{flex:none;width:58px;height:58px;border-radius:10px;background:#05070c;border:2px solid var(--neon);box-shadow:0 0 10px rgba(46,230,255,.5);display:grid;place-items:center}
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 0 12px rgba(95,244,255,.45),inset 0 0 8px rgba(95,244,255,.18)} /* il testo resta dentro il riquadro */
+#turn .ic{flex:none;width:58px;height:58px;border-radius:10px;background:#05070c;border:2px solid var(--neon);box-shadow:0 0 10px rgba(95,244,255,.5);display:grid;place-items:center}
 #turn .d{font-size:28px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
 #turn .s{color:var(--mute);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25} /* indicazione lunga: va a capo (max 2 righe) invece di uscire */
 #bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;padding:0;flex-wrap:nowrap;pointer-events:none}
@@ -60,12 +60,12 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 .kv{display:flex;flex-direction:column;padding:0 10px;min-width:64px}
 .kv b{font-size:22px;font-weight:800;white-space:nowrap}.kv span{font-size:12px;color:var(--mute)}
 .kv.eta b{color:var(--accent)}
-#speed{position:absolute;right:14px;top:max(12px,env(safe-area-inset-top));width:96px;height:96px;border-radius:50%!important;border:3px solid var(--neon)!important;box-shadow:0 0 12px rgba(46,230,255,.45)!important;display:grid;place-items:center;text-align:center;line-height:1;box-sizing:border-box}
+#speed{position:absolute;right:14px;top:max(12px,env(safe-area-inset-top));width:96px;height:96px;border-radius:50%!important;border:3px solid var(--neon)!important;box-shadow:0 0 12px rgba(95,244,255,.45)!important;display:grid;place-items:center;text-align:center;line-height:1;box-sizing:border-box}
 #speed b{font-size:34px;display:block}#speed span{font-size:12px;color:var(--mute)}
 .sp{flex:1}
 button,select{font:600 14px Futura,'Futura PT',Jost,system-ui,sans-serif;color:var(--ink);background:#0a0e15;border:1px solid #1b5e6e;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
 button:focus-visible,select:focus-visible{outline:2px solid var(--route);outline-offset:2px}
-button.on{background:#0b4f5f;border-color:var(--neon);box-shadow:0 0 8px rgba(46,230,255,.45)}
+button.on{background:#0b4f5f;border-color:var(--neon);box-shadow:0 0 8px rgba(95,244,255,.45)}
 #panel{position:absolute;right:12px;bottom:92px;padding:14px;width:250px;max-height:calc(100% - 110px);overflow-y:auto;display:none;gap:10px;flex-direction:column}
 #panel.open{display:flex}
 #panel label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
@@ -75,13 +75,13 @@ input[type=range]{width:100%;accent-color:var(--route)}
 #hsl{writing-mode:vertical-lr;direction:rtl;width:44px;height:150px;margin:0}
 #hs{display:none!important} /* altezza edifici: solo nel pannello Grafica, non sulla schermata di navigazione */ /* schermi bassi (CarPlay, telefono orizzontale): lo slider resta nel pannello Grafica */
 /* liquid glass: vetro trasparente con riflesso, bordo luminoso e sfocatura di ciò che sta dietro */
-.glass{--gl:rgba(5,7,12,.55);--gb:rgba(46,230,255,.55);background:linear-gradient(155deg,rgba(46,230,255,.10) 0%,var(--gl) 38%,rgba(5,7,12,.7) 100%);
+.glass{--gl:rgba(5,7,12,.55);--gb:rgba(95,244,255,.55);background:linear-gradient(155deg,rgba(95,244,255,.10) 0%,var(--gl) 38%,rgba(5,7,12,.7) 100%);
   backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);border:1px solid var(--gb);border-radius:18px;
-  box-shadow:inset 0 0 10px rgba(46,230,255,.12),0 0 12px rgba(46,230,255,.25),0 8px 24px rgba(0,0,0,.4)}
+  box-shadow:inset 0 0 10px rgba(95,244,255,.12),0 0 12px rgba(95,244,255,.25),0 8px 24px rgba(0,0,0,.4)}
 .glass b,.glass .d{text-shadow:0 1px 2px rgba(0,0,0,.35)}
-#bar button{background:linear-gradient(155deg,rgba(46,230,255,.12),rgba(5,7,12,.7));backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);
-  border:1px solid rgba(46,230,255,.5);border-radius:10px;box-shadow:0 0 8px rgba(46,230,255,.22),0 6px 18px rgba(0,0,0,.4);text-shadow:0 1px 2px rgba(0,0,0,.35)}
-#bar button.on{background:linear-gradient(155deg,rgba(46,230,255,.45),rgba(11,79,95,.6));border-color:var(--neon)}
+#bar button{background:linear-gradient(155deg,rgba(95,244,255,.12),rgba(5,7,12,.7));backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);
+  border:1px solid rgba(95,244,255,.5);border-radius:10px;box-shadow:0 0 8px rgba(95,244,255,.22),0 6px 18px rgba(0,0,0,.4);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+#bar button.on{background:linear-gradient(155deg,rgba(95,244,255,.45),rgba(11,79,95,.6));border-color:var(--neon)}
 #stats{display:flex;align-items:center;padding:8px 6px}
 body.day #speed{border-color:#1b3a6b!important} /* di giorno blu marine */
 body.day .glass{--gl:rgba(255,255,255,.30);--gb:rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 24px rgba(20,30,60,.16)}
@@ -331,11 +331,11 @@ function setMapLang(){ // nomi sulla mappa nella lingua scelta, dove OpenStreetM
 }
 
 const THEMES={ // tema 2: un solo tema neon (nero profondo, bordi ciano). Percorso identico al tema originale (notte)
-  night:{land:'#05070c',park:'#03110e',water:'#020a16',road:'#0a0e15',roadMain:'#0d121b',casing:'#2ee6ff',bld:'#0a0d14',bldTop:'#16202e',text:'#7fdcef',halo:'#05070c',route:'#38d6ff',routeC:'#c9f4ff',
-    rb:[['#0a0d14','#121824'],['#0c1018','#151c28'],['#0e131c','#18202d'],['#10161f','#1b2533']],
-    pal:['#0c1018','#0e131c','#0a0e15','#10161f','#0d1119','#0b1017','#0f141d','#0c121a'],hs:['#000000','#0e3b44','#05070c'],
-    sky:{'sky-color':'#000000','horizon-color':'#0b2a33','fog-color':'#05070c','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
-    light:{color:'#9feeff',intensity:.38},win:{lit:'#1fa8c4',lit2:'#c9561a',off:'#0a0e15',op:1},grid:'#2ee6ff'},
+  night:{land:'#020306',park:'#02080a',water:'#01060e',road:'#04070b',roadMain:'#060a10',casing:'#5ff4ff',bld:'#0d2636',bldTop:'#16384c',text:'#8ff0ff',halo:'#020306',route:'#38d6ff',routeC:'#c9f4ff',
+    rb:[['#0d2636','#16384c'],['#0f2a3c','#183d52'],['#112e41','#1a4157'],['#13334a','#1d4760']],
+    pal:['#0e2a3b','#0c2534','#102e40','#0d2838','#113044','#0b2331','#0f2c3e','#12324a'],hs:['#000000','#14505c','#020306'],
+    sky:{'sky-color':'#03050c','horizon-color':'#0b2a33','fog-color':'#04070f','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
+    light:{color:'#b8f4ff',intensity:.42},win:{lit:'#4f7f92',lit2:'#d9761f',off:'#081a24',op:1},grid:'#5ff4ff'},
   day:{} // non usato: resta solo perché il codice confronta ancora C con THEMES.day
 };
 let themeMode='night', C=THEMES.night;
@@ -356,7 +356,7 @@ function waterFrames(day){
     for(let j=0;j<5;j++){const x=(j*29+Math.sin(ph*Math.PI*2+j)*6+S)%S, y=(j*53+Math.cos(ph*Math.PI*2+j*1.3)*3+S)%S;
       // ogni chiazza disegnata anche nelle 8 copie vicine: il motivo si ripete senza giunture
       for(let ox=-S;ox<=S;ox+=S)for(let oy=-S;oy<=S;oy+=S){const gr=g.createRadialGradient(x+ox,y+oy,0,x+ox,y+oy,34);
-        gr.addColorStop(0,day?'rgba(255,255,255,.42)':'rgba(46,230,255,.12)'); gr.addColorStop(1,day?'rgba(255,255,255,0)':'rgba(46,230,255,0)'); g.fillStyle=gr; g.fillRect(x+ox-34,y+oy-34,68,68)}}
+        gr.addColorStop(0,day?'rgba(255,255,255,.42)':'rgba(95,244,255,.12)'); gr.addColorStop(1,day?'rgba(255,255,255,0)':'rgba(95,244,255,0)'); g.fillStyle=gr; g.fillRect(x+ox-34,y+oy-34,68,68)}}
     out.push(g.getImageData(0,0,S,S))}
   return out;
 }
@@ -372,7 +372,7 @@ function setupWater(st){
     const idx=st.layers.indexOf(l), next=st.layers[idx+1], bef=next&&!next.id.startsWith('wv-')?next.id:undefined; try{map.addLayer(L,bef)}catch(e){}
     if(isFill){ // riva: bordo chiaro e sfumato lungo il contorno dell'acqua
       const E={id:'wv-edge-'+l.id,type:'line',source:l.source,...(l['source-layer']?{'source-layer':l['source-layer']}:{}),layout:{'line-join':'round'},
-        paint:{'line-color':day?'#ffffff':'#2ee6ff','line-width':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,9],'line-blur':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,8],'line-opacity':day?.75:.6}};
+        paint:{'line-color':day?'#ffffff':'#5ff4ff','line-width':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,9],'line-blur':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,8],'line-opacity':day?.75:.6}};
       if(l.filter) E.filter=l.filter; if(l.minzoom!=null) E.minzoom=l.minzoom; try{map.addLayer(E,bef)}catch(e){}
     }
   }
@@ -495,7 +495,7 @@ const ROAD_STYLES={
   soft:{day:{casing:'#a3acbd',road:'#ffffff',main:'#ffe7a3',cw:1.0},night:{casing:'#3f4e78',road:'#26324f',main:'#3a4a72',cw:1.0}},
   bold:{day:{casing:'#66728c',road:'#ffffff',main:'#ffdf8a',cw:1.35},night:{casing:'#8a9ad0',road:'#1b243f',main:'#2a375e',cw:1.35}},
   color:{day:{casing:'#6f9ad8',road:'#ffffff',main:'#fff6dc',cw:1.25},night:{casing:'#2ec5ff',road:'#141d36',main:'#1b2848',cw:1.2}},
-  neon:{day:{casing:'#2ee6ff',road:'#0a0e15',main:'#0d121b',cw:1.1},night:{casing:'#2ee6ff',road:'#0a0e15',main:'#0d121b',cw:1.1}}
+  neon:{day:{casing:'#5ff4ff',road:'#04070b',main:'#060a10',cw:1.2},night:{casing:'#5ff4ff',road:'#04070b',main:'#060a10',cw:1.2}}
 };
 let roadKey='neon'; // tema 2: strade nere con bordo ciano
 const roadStyle=()=>ROAD_STYLES[roadKey]?ROAD_STYLES[roadKey][C===THEMES.day?'day':'night']:null;
@@ -583,7 +583,7 @@ function satHex(h,k){ // aumenta la saturazione mantenendo tinta e luminosità
   const q=l<.5?l*(1+sa):l+sa-l*sa, pp=2*l-q, f=t=>{t=(t+1)%1;return t<1/6?pp+(q-pp)*6*t:t<.5?q:t<2/3?pp+(q-pp)*(2/3-t)*6:pp};
   return '#'+[hu+1/3,hu,hu-1/3].map(t=>Math.round(f(t)*255).toString(16).padStart(2,'0')).join('');
 }
-const themeCol=col=>C===THEMES.day?satHex(mixHex(col,'#ffffff',.06),1.2):satHex(mixHex(col,'#05070c',.78),1.2); // tema neon: landmark molto scuri
+const themeCol=col=>C===THEMES.day?satHex(mixHex(col,'#ffffff',.06),1.2):mixHex(mixHex(col,'#0e2a3b',.8),'#020306',.2); // tema neon: landmark in blu petrolio come i palazzi
 const LMC={facade:'#f0e1c2',facade2:'#e6cda2',roof:'#c4532d',dome:'#7d97b8',lantern:'#f0e1c2'};
 // profili ad alta risoluzione: più anelli = curve più morbide
 const prof=(n,f)=>Array.from({length:n},(_,i)=>f((i+.5)/n));
@@ -1093,7 +1093,7 @@ function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=
 const ROOF_DAY=['#d2bfae','#c7cad0','#e4d9c3','#c0d1ba','#dcbcae','#bfc6d2','#d9d0bd','#cbd5c6'], ROOF_N=ROOF_DAY.length;
 function styleRoof(){
   const day=C===THEMES.day, m=['match',['get','r']];
-  ROOF_DAY.forEach((c,i)=>m.push(i,day?c:mixHex(c,'#05070c',.88))); m.push(day?ROOF_DAY[0]:'#121824');
+  ROOF_DAY.forEach((c,i)=>m.push(i,day?c:mixHex(mixHex(c,'#16384c',.85),'#020306',.25))); m.push(day?ROOF_DAY[0]:'#13334a');
   const s=(p,v)=>{try{map.setPaintProperty('roof',p,v)}catch(e){}};
   s('fill-extrusion-color',m); s('fill-extrusion-base',['+',['*',bh,['get','b']],['coalesce',['get','dz'],0]]); s('fill-extrusion-height',['+',['*',bh,['get','h']],['coalesce',['get','dz'],0]]); s('fill-extrusion-opacity',1); s('fill-extrusion-vertical-gradient',false);
 }
@@ -1486,7 +1486,7 @@ function frameFor(P,segs){
 // colori dei modelli (neutri, senza marchi)
 function neonBld(c){ // tema neon: tinta dei palazzi, più chiara dove il modello originale era chiaro
   const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255), l=.2126*r+.7152*g+.0722*b;
-  return mixHex('#0a0d14',mixHex('#1b2533','#2ee6ff',.12),Math.min(1,l*1.1));
+  return mixHex('#0b2331',mixHex('#1a4157','#5ff4ff',.12),Math.min(1,l*1.1));
 }
 const PC={white:'#f4f5f7',grey:'#cfd3da',green:'#1f9d55',red:'#e03a3a',ev:'#00b3a0',solar:'#1d3557',glass:'#7fb2e5',cream:'#f1e4c8',roof:'#b5523b',awnR:'#c0392b',awnY:'#f2a900',dark:'#3b4150',sign:'#d62828'};
 function buildPoi3d(){
@@ -1559,7 +1559,7 @@ function addPoiLayers(below){
 }
 function stylePoiGround(){
   const day=C===THEMES.day;
-  try{map.setPaintProperty('poiground','fill-color',['match',['get','g'],'ev',day?'#9fdcc0':'#0d121b','terrace',day?'#e9dccb':'#141024',day?'#c9ccd3':'#0d121b']);
+  try{map.setPaintProperty('poiground','fill-color',['match',['get','g'],'ev',day?'#9fdcc0':'#060a10','terrace',day?'#e9dccb':'#141024',day?'#c9ccd3':'#060a10']);
       map.setPaintProperty('poiground','fill-opacity',.9)}catch(e){}
 }
 const POI_ICON={
@@ -1598,7 +1598,7 @@ Object.assign(I18N.de,{perfbtn_on:'Leistungsanzeige: an',perfbtn_off:'Leistungsa
 Object.assign(I18N.es,{perfbtn_on:'Indicador de rendimiento: activado',perfbtn_off:'Indicador de rendimiento: desactivado',pitchbtn_on:'Tejados inclinados de las casas: activados',pitchbtn_off:'Tejados inclinados de las casas: desactivados',trafbtn_on:'Tráfico habitual (estimación): activado',trafbtn_off:'Tráfico habitual (estimación): desactivado',traffic_est:'Estimación para {d} a las {h} según tipo de vía, día y hora — no son datos medidos',recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
 Object.assign(I18N.pt,{perfbtn_on:'Indicador de desempenho: ativo',perfbtn_off:'Indicador de desempenho: desativado',pitchbtn_on:'Telhados inclinados das casas: ativados',pitchbtn_off:'Telhados inclinados das casas: desativados',trafbtn_on:'Trânsito habitual (estimativa): ativado',trafbtn_off:'Trânsito habitual (estimativa): desativado',traffic_est:'Estimativa para {d} às {h} pelo tipo de via, dia e hora — não são dados medidos',recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
-const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#0a0d14',o1:'#10161f',o2:'#151c28',p:'#0e131c',p2:'#121824'}}; // tema neon: stessi toni dei palazzi
+const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#0b2331',o1:'#0e2a3b',o2:'#13334a',p:'#0d2636',p2:'#102e40'}}; // tema neon: stessi toni dei palazzi
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
   const c=p.class, sc=p.subclass||'';
   if(c==='wood'||/forest|wood/.test(sc)) return 13;
@@ -1898,7 +1898,7 @@ function* roofsFillGen(c,H,kx,ky){ // a pezzi: le case vecchie restano a schermo
     const FR=q.flat?null:(q.fr||footRects(r));
     if(!FR){ // tetto piatto (case sovrapposte ad altri edifici)
       const pts=r.slice(0,n).map(p=>new TH.Vector2(p[0],p[1])), tr=TH.ShapeUtils.triangulateShape(pts,[]);
-      const ri=Math.floor(hash(q.o[0]*5.3+1,q.o[1]*4.1+9)*ROOF_N)%ROOF_N, rc=new TH.Color(day?ROOF_DAY[ri]:'#121824'), cc=[rc.r,rc.g,rc.b];
+      const ri=Math.floor(hash(q.o[0]*5.3+1,q.o[1]*4.1+9)*ROOF_N)%ROOF_N, rc=new TH.Color(day?ROOF_DAY[ri]:'#13334a'), cc=[rc.r,rc.g,rc.b];
       for(const t of tr) tri(0,WP,WC,...t.map(k=>[ox+pts[k].x,-(oy+pts[k].y),top+.02]),cc);
     } else {
       const ang=FR.ang, u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]], pitch=Math.round(26+8*q.hr);
@@ -1999,10 +1999,10 @@ function t3Geoms(){
     for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i), d=1+.09*Math.sin(5.2*x+1.3)*Math.sin(4.7*z+.4)+.07*Math.sin(5.6*y+2.1)*Math.cos(4.9*x)+.06*Math.sin(6.1*z+y*3.3);
       p.setXYZ(i,x*d*1.75,y*d*2.35,z*d*1.75)} // asse y (poi verticale) più lungo: forma a uovo
     g.rotateX(Math.PI/2); g.translate(0,0,4.35);
-    const c=new Float32Array(p.count*3), base=new TH.Color(C.grid?'#10161f':'#2f9483'), top=new TH.Color(C.grid?mixHex('#1b2533','#2ee6ff',.12):'#3aa893'), tmp=new TH.Color();
+    const c=new Float32Array(p.count*3), base=new TH.Color(C.grid?'#0e2a3b':'#2f9483'), top=new TH.Color(C.grid?mixHex('#16384c','#5ff4ff',.12):'#3aa893'), tmp=new TH.Color();
     for(let i=0;i<p.count;i++){const t=Math.min(1,Math.max(0,(p.getZ(i)-2)/4.6)); tmp.copy(base).multiplyScalar(.74+.26*t).lerp(top,t*.35); c[i*3]=tmp.r;c[i*3+1]=tmp.g;c[i*3+2]=tmp.b}
     g.setAttribute('color',new TH.BufferAttribute(c,3)); return smooth(g) })();
-  const trunk=smooth(T(prep(new TH.CylinderGeometry(.15,.23,2.6,8,1,true),C.grid?'#0a0d14':'#6b4a35',{dark:.35,var_:0}),0,0,1.3));
+  const trunk=smooth(T(prep(new TH.CylinderGeometry(.15,.23,2.6,8,1,true),C.grid?'#0b2331':'#6b4a35',{dark:.35,var_:0}),0,0,1.3));
   const tree=merge([trunk,canopy]);
   return {tree};
 }
@@ -2096,7 +2096,7 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const F=[],FC=[],E=[],EC=[],SH=[];
   const RS=roadStyle()||{road:C.road,casing:C.casing};
   const cRoad=new TH.Color(RS.road), cCas=new TH.Color(RS.casing), cCasSide=new TH.Color(RS.casing).multiplyScalar(.78),
-        cRoute=new TH.Color(C.route), cRouteC=new TH.Color(C.routeC).lerp(new TH.Color(C.route),.2), cPil=new TH.Color(day?0xc5c9d0:0x121824);
+        cRoute=new TH.Color(C.route), cRouteC=new TH.Color(C.routeC).lerp(new TH.Color(C.route),.2), cPil=new TH.Color(day?0xc5c9d0:0x0d2636);
   const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
   const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
   const TH_=.45;
@@ -2391,7 +2391,7 @@ async function skyTheme(){
   if(C.grid){ // tema neon: cielo nero senza nuvole né luna, con un filo di luce ciano sull'orizzonte
     if(SKY.theme==='neon') return; SKY.theme='neon';
     $('skyfar').style.backgroundImage='none'; $('skynear').style.backgroundImage='none';
-    $('sky').style.background='linear-gradient(180deg,#000000 0%,#010307 70%,#04161c 92%,#0b3a44 99%,#2ee6ff 100%)'; return}
+    $('sky').style.background='linear-gradient(180deg,#02030a 0%,#060b1a 60%,#0a1226 88%,#0b3a44 98.5%,#5ff4ff 100%)'; return}
   const day=C===THEMES.day, key=day?'day':'night'; if(SKY.theme===key) return; SKY.theme=key;
   if(!SKY.cache[key]) SKY.cache[key]=await Promise.all([drawCloudLayer(day,false),drawCloudLayer(day,true)]);
   if(SKY.theme!==key) return;
@@ -2572,7 +2572,7 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
 });
 // ---------- griglia neon sul terreno: linee ciano ogni 50 m, ricalcolate quando ci si allontana ----------
-const GRID={step:50,half:3000,c:null};
+const GRID={step:50,half:8000,c:null}; // 8 km per lato: la griglia arriva anche sui rilievi intorno
 function gridData(c){
   const kx=111320*Math.cos(rad(c[1])), ky=110540, F=[], st=GRID.step, n=Math.round(GRID.half/st);
   const x0=Math.round(c[0]*kx/st), y0=Math.round(c[1]*ky/st); // agganciata a multipli fissi di 50 m: non salta quando si ricalcola
@@ -2585,10 +2585,13 @@ function addGrid(){
   if(!C.grid) return; const c=map.getCenter().toArray(); GRID.c=c;
   try{map.addSource('grid',{type:'geojson',data:gridData(c),tolerance:0});
     const st=map.getStyle().layers, bef=(st.find(l=>l.type==='line'&&/road|highway|transport|tunnel|bridge|street/.test(l.id))||st.find(l=>l.type==='fill-extrusion'||l.type==='symbol')||{}).id;
-    map.addLayer({id:'grid',type:'line',source:'grid',paint:{'line-color':C.grid,'line-opacity':['interpolate',['linear'],['zoom'],13,.08,16,.16,19,.24],
-      'line-width':['interpolate',['linear'],['zoom'],13,.4,16,.8,19,1.4,21,2.2]}},bef)}catch(e){console.warn('griglia',e)}
+    map.addLayer({id:'grid',type:'line',source:'grid',paint:{'line-color':C.grid,'line-opacity':['interpolate',['linear'],['zoom'],11,.16,14,.2,16,.24,19,.3],
+      'line-width':['interpolate',['linear'],['zoom'],11,.6,13,.7,16,.9,19,1.4,21,2.2]}},bef);
+    try{if(map.getLayer('hillshade'))map.moveLayer('hillshade','grid')}catch(e){} // ombreggiatura sotto la griglia: le linee non si spengono sui versanti in ombra
+    try{map.setPaintProperty('hillshade','hillshade-exaggeration',.9)}catch(e){} // rilievo un po' più marcato: i versanti illuminati prendono un riflesso ciano
+  }catch(e){console.warn('griglia',e)}
 }
-setInterval(()=>{try{if(!GRID.c||!map.getSource('grid'))return; const p=explore?map.getCenter().toArray():veh; if(p&&hav(p,GRID.c)>1200){GRID.c=p;map.getSource('grid').setData(gridData(p))}}catch(e){}},2000);
+setInterval(()=>{try{if(!GRID.c||!map.getSource('grid'))return; const p=explore?map.getCenter().toArray():veh; if(p&&hav(p,GRID.c)>3000){GRID.c=p;map.getSource('grid').setData(gridData(p))}}catch(e){}},2000);
 map.on('render',placeArrow);
 map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)trafDirty=true;if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||e.sourceId==='dem-terrain')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
