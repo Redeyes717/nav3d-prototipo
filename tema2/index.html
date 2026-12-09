@@ -16,20 +16,20 @@
 <!-- Futura è già installato su iPhone, iPad e Mac (e in CarPlay); dove manca si usa Jost, un clone libero di Futura -->
 <link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-/* Prototipo grafico navigazione 3D – tema notte. Mappe: OpenFreeMap (OSM), percorso: OSRM demo. */
-:root{--bg:#070b16;--panel:rgba(14,20,38,.86);--ink:#eaf2ff;--mute:#8ea0c4;--route:#38d6ff;--accent:#7cf7c6;--warn:#ffb547}
+/* Prototipo grafico navigazione 3D – tema 2: tema unico neon (nero + ciano, scia arancio). Mappe: OpenFreeMap (OSM), percorso: OSRM demo. */
+:root{--bg:#05070c;--panel:rgba(5,7,12,.86);--ink:#dff9ff;--mute:#6fa9b8;--route:#38d6ff;--accent:#2ee6ff;--warn:#ff6a1a;--neon:#2ee6ff}
 *{box-sizing:border-box}
 button,input,select,textarea{font-family:inherit}
 html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4 Futura,'Futura PT',Jost,system-ui,sans-serif;overflow:hidden}
 #stage{position:absolute;inset:0;margin:auto;overflow:hidden;background:var(--bg);transition:width .3s,height .3s}
-#stage.carplay{width:800px;height:480px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
-#stage.aa{width:1024px;height:600px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #1c2440}
+#stage.carplay{width:800px;height:480px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #0e3b44}
+#stage.aa{width:1024px;height:600px;max-width:100vw;max-height:100vh;border-radius:14px;box-shadow:0 0 0 2px #0e3b44}
 #map{position:absolute;inset:0}
 #sky{position:absolute;left:0;right:0;top:0;overflow:hidden;pointer-events:none}#sky>div{position:absolute;left:0;right:0;background-repeat:repeat-x;will-change:background-position}
 #sky>#moon{left:0;right:auto;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 42% 40%,#ffffff 0%,#f1f4ff 55%,#dde4f7 100%);box-shadow:0 0 18px 6px rgba(200,215,255,.32),0 0 60px 22px rgba(200,215,255,.12);display:none;will-change:transform} /* luna: sempre un cerchio perfetto */
-.maplibregl-ctrl-attrib{background:rgba(7,11,22,.6)!important;font-size:10px}.maplibregl-ctrl-attrib a{color:#8ea0c4!important}
+.maplibregl-ctrl-attrib{background:rgba(5,7,12,.6)!important;font-size:10px}.maplibregl-ctrl-attrib a{color:#6fa9b8!important}
 /* vignetta + nebbia alta per immersività */
-#vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,11,22,.8) 0%,rgba(7,11,22,.2) 14%,rgba(7,11,22,0) 26%),radial-gradient(ellipse at 50% 70%,transparent 55%,rgba(2,4,10,.55) 100%)}
+#vignette{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(5,7,12,.8) 0%,rgba(5,7,12,.2) 14%,rgba(5,7,12,0) 26%),radial-gradient(ellipse at 50% 70%,transparent 55%,rgba(0,0,0,.6) 100%)}
 /* freccia */
 #arrow{position:absolute;left:0;top:0;width:120px;height:120px;pointer-events:none;will-change:transform}
 /* cerchio a terra intorno alla freccia con il segnalino N in rilievo che indica sempre il nord */
@@ -43,16 +43,16 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 .halo{transform-origin:60px 60px;animation:pulse 2.2s ease-out infinite}
 @keyframes pulse{0%{opacity:.55;transform:scale(.6)}100%{opacity:0;transform:scale(1.6)}}
 /* HUD */
-.card{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(120,160,255,.14);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.card{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(46,230,255,.4);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #turn{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;display:flex;gap:14px;align-items:center;padding:12px 18px 12px 12px;max-width:min(560px,calc(100% - 150px))}
 #turn>div:last-child{min-width:0}
 #perf{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);background:rgba(10,16,30,.78);color:#e8f0ff;font:600 12px/1.45 ui-monospace,Menlo,monospace;padding:6px 12px;border-radius:10px;pointer-events:none;text-align:center;z-index:5;max-width:70vw}#perf b{color:#7dffb0;font-size:14px}
 #tunnelov{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s ease}#tunnelov.on{opacity:.72}#tunnelov svg{width:100%;height:100%;display:block}
 /* nome della via che stai percorrendo, in basso al centro sopra i pulsanti: pillola scura con bordo e testo blu */
 #street{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);max-width:min(70vw,560px);transition:bottom .2s;
-  padding:5px 22px 6px;border-radius:999px;border:3px solid #2f86ff;background:rgba(12,22,42,.78);color:#3d8eff;font-weight:700;font-size:22px;letter-spacing:.2px;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)} /* il testo resta dentro il riquadro */
-#turn .ic{flex:none;width:58px;height:58px;border-radius:14px;background:linear-gradient(160deg,#1fb8ff,#0a6fd6);display:grid;place-items:center}
+  padding:5px 22px 6px;border-radius:999px;border:2px solid var(--neon);background:rgba(5,7,12,.82);color:var(--neon);text-transform:uppercase;letter-spacing:1.5px;font-weight:700;font-size:22px;letter-spacing:.2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 0 12px rgba(46,230,255,.45),inset 0 0 8px rgba(46,230,255,.18)} /* il testo resta dentro il riquadro */
+#turn .ic{flex:none;width:58px;height:58px;border-radius:10px;background:#05070c;border:2px solid var(--neon);box-shadow:0 0 10px rgba(46,230,255,.5);display:grid;place-items:center}
 #turn .d{font-size:28px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
 #turn .s{color:var(--mute);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25} /* indicazione lunga: va a capo (max 2 righe) invece di uscire */
 #bar{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;padding:0;flex-wrap:nowrap;pointer-events:none}
@@ -60,12 +60,12 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 .kv{display:flex;flex-direction:column;padding:0 10px;min-width:64px}
 .kv b{font-size:22px;font-weight:800;white-space:nowrap}.kv span{font-size:12px;color:var(--mute)}
 .kv.eta b{color:var(--accent)}
-#speed{position:absolute;right:14px;top:max(12px,env(safe-area-inset-top));width:96px;height:96px;border-radius:50%!important;border:4px solid #4a78c2!important;display:grid;place-items:center;text-align:center;line-height:1;box-sizing:border-box}
+#speed{position:absolute;right:14px;top:max(12px,env(safe-area-inset-top));width:96px;height:96px;border-radius:50%!important;border:3px solid var(--neon)!important;box-shadow:0 0 12px rgba(46,230,255,.45)!important;display:grid;place-items:center;text-align:center;line-height:1;box-sizing:border-box}
 #speed b{font-size:34px;display:block}#speed span{font-size:12px;color:var(--mute)}
 .sp{flex:1}
-button,select{font:600 14px Futura,'Futura PT',Jost,system-ui,sans-serif;color:var(--ink);background:#1a2340;border:1px solid #2a3760;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button,select{font:600 14px Futura,'Futura PT',Jost,system-ui,sans-serif;color:var(--ink);background:#0a0e15;border:1px solid #1b5e6e;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
 button:focus-visible,select:focus-visible{outline:2px solid var(--route);outline-offset:2px}
-button.on{background:#0a6fd6;border-color:#1fb8ff}
+button.on{background:#0b4f5f;border-color:var(--neon);box-shadow:0 0 8px rgba(46,230,255,.45)}
 #panel{position:absolute;right:12px;bottom:92px;padding:14px;width:250px;max-height:calc(100% - 110px);overflow-y:auto;display:none;gap:10px;flex-direction:column}
 #panel.open{display:flex}
 #panel label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
@@ -75,13 +75,13 @@ input[type=range]{width:100%;accent-color:var(--route)}
 #hsl{writing-mode:vertical-lr;direction:rtl;width:44px;height:150px;margin:0}
 #hs{display:none!important} /* altezza edifici: solo nel pannello Grafica, non sulla schermata di navigazione */ /* schermi bassi (CarPlay, telefono orizzontale): lo slider resta nel pannello Grafica */
 /* liquid glass: vetro trasparente con riflesso, bordo luminoso e sfocatura di ciò che sta dietro */
-.glass{--gl:rgba(255,255,255,.10);--gb:rgba(255,255,255,.28);background:linear-gradient(155deg,rgba(255,255,255,.22) 0%,var(--gl) 38%,rgba(255,255,255,.04) 100%);
+.glass{--gl:rgba(5,7,12,.55);--gb:rgba(46,230,255,.55);background:linear-gradient(155deg,rgba(46,230,255,.10) 0%,var(--gl) 38%,rgba(5,7,12,.7) 100%);
   backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);border:1px solid var(--gb);border-radius:18px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.22)}
+  box-shadow:inset 0 0 10px rgba(46,230,255,.12),0 0 12px rgba(46,230,255,.25),0 8px 24px rgba(0,0,0,.4)}
 .glass b,.glass .d{text-shadow:0 1px 2px rgba(0,0,0,.35)}
-#bar button{background:linear-gradient(155deg,rgba(255,255,255,.22),rgba(255,255,255,.07));backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);
-  border:1px solid rgba(255,255,255,.28);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 18px rgba(0,0,0,.22);text-shadow:0 1px 2px rgba(0,0,0,.35)}
-#bar button.on{background:linear-gradient(155deg,rgba(80,170,255,.6),rgba(10,111,214,.45));border-color:rgba(140,200,255,.6)}
+#bar button{background:linear-gradient(155deg,rgba(46,230,255,.12),rgba(5,7,12,.7));backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);
+  border:1px solid rgba(46,230,255,.5);border-radius:10px;box-shadow:0 0 8px rgba(46,230,255,.22),0 6px 18px rgba(0,0,0,.4);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+#bar button.on{background:linear-gradient(155deg,rgba(46,230,255,.45),rgba(11,79,95,.6));border-color:var(--neon)}
 #stats{display:flex;align-items:center;padding:8px 6px}
 body.day #speed{border-color:#1b3a6b!important} /* di giorno blu marine */
 body.day .glass{--gl:rgba(255,255,255,.30);--gb:rgba(255,255,255,.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 24px rgba(20,30,60,.16)}
@@ -129,7 +129,7 @@ body.day #stage{background:#eceee8}
 #sres li{display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;cursor:pointer;border-top:1px solid rgba(120,160,255,.1)}
 #sres li:first-child{border-top:0}
 #sres li.on,#sres li:hover{background:rgba(56,214,255,.14)}
-#sres .ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#1a2340;color:var(--route)}
+#sres .ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#0a0e15;color:var(--route)}
 #sres b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sres span{display:block;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sres .dd{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
@@ -209,7 +209,6 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <button id="arrows" class="on" aria-pressed="true"></button>
     <button id="autocam" class="on" aria-pressed="true"></button>
     <label><span data-i18n="lang_l">Lingua</span><select id="lang" autocomplete="off"></select></label>
-    <label><span data-i18n="theme_l">Modalità</span><select id="theme" autocomplete="off"><option value="auto" data-i18n="theme_auto">Automatica (giorno 7–18)</option><option value="night" data-i18n="night">Notte</option><option value="day" data-i18n="day">Giorno</option></select></label>
     <button id="win" class="on" aria-pressed="true"></button>
     <div id="bldst" style="font-size:12px;color:var(--mute)" data-k="bld_loading">Edifici: caricamento…</div>
     <button id="camsbtn" class="on" aria-pressed="true"></button>
@@ -331,20 +330,16 @@ function setMapLang(){ // nomi sulla mappa nella lingua scelta, dove OpenStreetM
   }
 }
 
-const THEMES={
-  night:{land:'#0c1326',park:'#0b231f',water:'#0a2a56',road:'#26324f',roadMain:'#3a4a72',casing:'#070b16',bld:'#18213d',bldTop:'#2a3866',text:'#9fb0d0',halo:'#070b16',route:'#38d6ff',routeC:'#c9f4ff',
-    rb:[['#141c36','#22305e'],['#1c2848','#2c3d72'],['#25345e','#3a4f8c'],['#2b3d74','#5068b0']],
-    pal:['#1b2442','#222e54','#161f3a','#283561','#231f45','#16283f','#1f2a4e','#2a3048'],hs:['#02030c','#3049a6','#0c1b4d'],
-    sky:{'sky-color':'#0b1430','horizon-color':'#1a2a55','fog-color':'#070b16','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
-    light:{color:'#a9c1ff',intensity:.42},win:{lit:'#8a7a5a',lit2:'#a89670',off:'#141b33',op:1}},
-  day:{land:'#eef0e3',park:'#bfe4ab',water:'#86c2f3',road:'#ffffff',roadMain:'#ffe7a3',casing:'#cfd4de',bld:'#dfe3ec',bldTop:'#f3f5fa',text:'#36415a',halo:'#ffffff',route:'#1484ff',routeC:'#c9f4ff',
-    rb:[['#d3d8e4','#e9ecf3'],['#dce0ea','#f0f2f7'],['#e4e8f0','#f7f8fb'],['#c4cde0','#e3e8f3']],
-    pal:['#e3e6ee','#f0e5da','#e0ebe2','#e5e1ef','#efe9d8','#dbe6f0','#efdfe3','#e8eadf'],hs:['#46608f','#fffbe8','#7c93bd'],
-    sky:{'sky-color':'#7fbaf5','horizon-color':'#dcebfb','fog-color':'#e9f1fa','sky-horizon-blend':.5,'horizon-fog-blend':.5,'fog-ground-blend':.2},
-    light:{color:'#ffffff',intensity:.3},win:{lit:'#6b7894',lit2:'#76839e',off:'#6b7894',op:1}}
+const THEMES={ // tema 2: un solo tema neon (nero profondo, bordi ciano). Percorso identico al tema originale (notte)
+  night:{land:'#05070c',park:'#03110e',water:'#020a16',road:'#0a0e15',roadMain:'#0d121b',casing:'#2ee6ff',bld:'#0a0d14',bldTop:'#16202e',text:'#7fdcef',halo:'#05070c',route:'#38d6ff',routeC:'#c9f4ff',
+    rb:[['#0a0d14','#121824'],['#0c1018','#151c28'],['#0e131c','#18202d'],['#10161f','#1b2533']],
+    pal:['#0c1018','#0e131c','#0a0e15','#10161f','#0d1119','#0b1017','#0f141d','#0c121a'],hs:['#000000','#0e3b44','#05070c'],
+    sky:{'sky-color':'#000000','horizon-color':'#0b2a33','fog-color':'#05070c','sky-horizon-blend':.6,'horizon-fog-blend':.6,'fog-ground-blend':.3},
+    light:{color:'#9feeff',intensity:.38},win:{lit:'#1fa8c4',lit2:'#c9561a',off:'#0a0e15',op:1},grid:'#2ee6ff'},
+  day:{} // non usato: resta solo perché il codice confronta ancora C con THEMES.day
 };
-let themeMode='auto', C=THEMES[autoTheme()];
-function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
+let themeMode='night', C=THEMES.night;
+function autoTheme(){return 'night'} // tema unico: niente giorno/notte
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
@@ -361,7 +356,7 @@ function waterFrames(day){
     for(let j=0;j<5;j++){const x=(j*29+Math.sin(ph*Math.PI*2+j)*6+S)%S, y=(j*53+Math.cos(ph*Math.PI*2+j*1.3)*3+S)%S;
       // ogni chiazza disegnata anche nelle 8 copie vicine: il motivo si ripete senza giunture
       for(let ox=-S;ox<=S;ox+=S)for(let oy=-S;oy<=S;oy+=S){const gr=g.createRadialGradient(x+ox,y+oy,0,x+ox,y+oy,34);
-        gr.addColorStop(0,day?'rgba(255,255,255,.42)':'rgba(90,135,210,.22)'); gr.addColorStop(1,day?'rgba(255,255,255,0)':'rgba(60,100,175,0)'); g.fillStyle=gr; g.fillRect(x+ox-34,y+oy-34,68,68)}}
+        gr.addColorStop(0,day?'rgba(255,255,255,.42)':'rgba(46,230,255,.12)'); gr.addColorStop(1,day?'rgba(255,255,255,0)':'rgba(46,230,255,0)'); g.fillStyle=gr; g.fillRect(x+ox-34,y+oy-34,68,68)}}
     out.push(g.getImageData(0,0,S,S))}
   return out;
 }
@@ -377,7 +372,7 @@ function setupWater(st){
     const idx=st.layers.indexOf(l), next=st.layers[idx+1], bef=next&&!next.id.startsWith('wv-')?next.id:undefined; try{map.addLayer(L,bef)}catch(e){}
     if(isFill){ // riva: bordo chiaro e sfumato lungo il contorno dell'acqua
       const E={id:'wv-edge-'+l.id,type:'line',source:l.source,...(l['source-layer']?{'source-layer':l['source-layer']}:{}),layout:{'line-join':'round'},
-        paint:{'line-color':day?'#ffffff':'#3f6fb0','line-width':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,9],'line-blur':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,8],'line-opacity':day?.75:.45}};
+        paint:{'line-color':day?'#ffffff':'#2ee6ff','line-width':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,9],'line-blur':['interpolate',['linear'],['zoom'],13,1.5,17,4,20,8],'line-opacity':day?.75:.6}};
       if(l.filter) E.filter=l.filter; if(l.minzoom!=null) E.minzoom=l.minzoom; try{map.addLayer(E,bef)}catch(e){}
     }
   }
@@ -499,9 +494,10 @@ function trafTick(){
 const ROAD_STYLES={
   soft:{day:{casing:'#a3acbd',road:'#ffffff',main:'#ffe7a3',cw:1.0},night:{casing:'#3f4e78',road:'#26324f',main:'#3a4a72',cw:1.0}},
   bold:{day:{casing:'#66728c',road:'#ffffff',main:'#ffdf8a',cw:1.35},night:{casing:'#8a9ad0',road:'#1b243f',main:'#2a375e',cw:1.35}},
-  color:{day:{casing:'#6f9ad8',road:'#ffffff',main:'#fff6dc',cw:1.25},night:{casing:'#2ec5ff',road:'#141d36',main:'#1b2848',cw:1.2}}
+  color:{day:{casing:'#6f9ad8',road:'#ffffff',main:'#fff6dc',cw:1.25},night:{casing:'#2ec5ff',road:'#141d36',main:'#1b2848',cw:1.2}},
+  neon:{day:{casing:'#2ee6ff',road:'#0a0e15',main:'#0d121b',cw:1.1},night:{casing:'#2ee6ff',road:'#0a0e15',main:'#0d121b',cw:1.1}}
 };
-let roadKey='color'; try{roadKey=localStorage.getItem('nav3d2-road')||'color'}catch(e){} // scelto dall'utente: contorno colorato
+let roadKey='neon'; // tema 2: strade nere con bordo ciano
 const roadStyle=()=>ROAD_STYLES[roadKey]?ROAD_STYLES[roadKey][C===THEMES.day?'day':'night']:null;
 const origW={};
 function scaleW(id,k){ // allarga i contorni moltiplicando i valori della larghezza originale
@@ -515,7 +511,7 @@ function scaleW(id,k){ // allarga i contorni moltiplicando i valori della larghe
 function recolor(){
   try{setupWater(map.getStyle())}catch(e){} // l'acqua cambia colori con giorno/notte
   for(const l of map.getStyle().layers){
-    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof|traffic|trf|wv-)/.test(l.id)) continue;
+    if(/^(rb|man|win|route|dest|hillshade|ovt|pick|poi|trees|lm|shadows|roof|traffic|trf|wv-|grid)/.test(l.id)) continue;
     const id=l.id.toLowerCase(); const set=(p,v)=>{try{map.setPaintProperty(l.id,p,v)}catch(e){}};
     if(l.type==='background') set('background-color',C.land);
     else if(l.type==='fill'){
@@ -554,7 +550,6 @@ function recolorExtras(){
   document.body.classList.toggle('day',C===THEMES.day);
 }
 function setTheme(m){themeMode=m;C=THEMES[m==='auto'?autoTheme():m];recolor();recolorExtras();try{JV.has=false;JV.tries=0;JV.tried=0}catch(e){}if(typeof scheduleBuild==='function')scheduleBuild(0)}
-setInterval(()=>{if(themeMode==='auto'&&C!==THEMES[autoTheme()])setTheme('auto')},60000);
 // ---------- rilievo DEM (AWS Terrain Tiles, formato Terrarium, gratuito) ----------
 const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a> (Mapzen, SRTM, EU-DEM e altri)'};
 function addTerrain(st){
@@ -588,7 +583,7 @@ function satHex(h,k){ // aumenta la saturazione mantenendo tinta e luminosità
   const q=l<.5?l*(1+sa):l+sa-l*sa, pp=2*l-q, f=t=>{t=(t+1)%1;return t<1/6?pp+(q-pp)*6*t:t<.5?q:t<2/3?pp+(q-pp)*(2/3-t)*6:pp};
   return '#'+[hu+1/3,hu,hu-1/3].map(t=>Math.round(f(t)*255).toString(16).padStart(2,'0')).join('');
 }
-const themeCol=col=>C===THEMES.day?satHex(mixHex(col,'#ffffff',.06),1.2):satHex(mixHex(col,'#0b1224',.48),1.35); // un po' più di colore, giorno e notte
+const themeCol=col=>C===THEMES.day?satHex(mixHex(col,'#ffffff',.06),1.2):satHex(mixHex(col,'#05070c',.78),1.2); // tema neon: landmark molto scuri
 const LMC={facade:'#f0e1c2',facade2:'#e6cda2',roof:'#c4532d',dome:'#7d97b8',lantern:'#f0e1c2'};
 // profili ad alta risoluzione: più anelli = curve più morbide
 const prof=(n,f)=>Array.from({length:n},(_,i)=>f((i+.5)/n));
@@ -1098,7 +1093,7 @@ function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=
 const ROOF_DAY=['#d2bfae','#c7cad0','#e4d9c3','#c0d1ba','#dcbcae','#bfc6d2','#d9d0bd','#cbd5c6'], ROOF_N=ROOF_DAY.length;
 function styleRoof(){
   const day=C===THEMES.day, m=['match',['get','r']];
-  ROOF_DAY.forEach((c,i)=>m.push(i,day?c:satHex(mixHex(c,'#0b1224',.62),1.2))); m.push(day?ROOF_DAY[0]:'#2a3048');
+  ROOF_DAY.forEach((c,i)=>m.push(i,day?c:mixHex(c,'#05070c',.88))); m.push(day?ROOF_DAY[0]:'#121824');
   const s=(p,v)=>{try{map.setPaintProperty('roof',p,v)}catch(e){}};
   s('fill-extrusion-color',m); s('fill-extrusion-base',['+',['*',bh,['get','b']],['coalesce',['get','dz'],0]]); s('fill-extrusion-height',['+',['*',bh,['get','h']],['coalesce',['get','dz'],0]]); s('fill-extrusion-opacity',1); s('fill-extrusion-vertical-gradient',false);
 }
@@ -1107,7 +1102,7 @@ function styleExt(id){
   if(id.startsWith('win')) return styleWin(id);
   if(RB.includes(id)){
     const i=RB.indexOf(id), s=(p,v)=>{try{map.setPaintProperty(id,p,v)}catch(e){}};
-    const amt=[0,.07,.14,.12][i], to=C===THEMES.day?'#ffffff':'#8fa6e0'; // gradini del tetto e vetro un filo più chiari
+    const amt=[0,.07,.14,.12][i], to=C===THEMES.day?'#ffffff':'#2ee6ff'; // gradini del tetto e vetro un filo più chiari
     const m=['match',['get','c']]; C.pal.forEach((col,k)=>m.push(k,mixHex(col,to,amt))); m.push(mixHex(C.pal[0],to,amt));
     s('fill-extrusion-color',m);
     s('fill-extrusion-height',['+',['*',bh,['get','h']],['coalesce',['get','dz'],0]]);s('fill-extrusion-base',['+',['*',bh,['get','b']],['case',['>',['get','b'],0],['coalesce',['get','dz'],0],0]]);
@@ -1558,7 +1553,7 @@ function addPoiLayers(below){
 }
 function stylePoiGround(){
   const day=C===THEMES.day;
-  try{map.setPaintProperty('poiground','fill-color',['match',['get','g'],'ev',day?'#9fdcc0':'#0f4a3c','terrace',day?'#e9dccb':'#2a2433',day?'#c9ccd3':'#232a3d']);
+  try{map.setPaintProperty('poiground','fill-color',['match',['get','g'],'ev',day?'#9fdcc0':'#06302c','terrace',day?'#e9dccb':'#141024',day?'#c9ccd3':'#0d121b']);
       map.setPaintProperty('poiground','fill-opacity',.9)}catch(e){}
 }
 const POI_ICON={
@@ -1597,7 +1592,7 @@ Object.assign(I18N.de,{perfbtn_on:'Leistungsanzeige: an',perfbtn_off:'Leistungsa
 Object.assign(I18N.es,{perfbtn_on:'Indicador de rendimiento: activado',perfbtn_off:'Indicador de rendimiento: desactivado',pitchbtn_on:'Tejados inclinados de las casas: activados',pitchbtn_off:'Tejados inclinados de las casas: desactivados',trafbtn_on:'Tráfico habitual (estimación): activado',trafbtn_off:'Tráfico habitual (estimación): desactivado',traffic_est:'Estimación para {d} a las {h} según tipo de vía, día y hora — no son datos medidos',recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
 Object.assign(I18N.pt,{perfbtn_on:'Indicador de desempenho: ativo',perfbtn_off:'Indicador de desempenho: desativado',pitchbtn_on:'Telhados inclinados das casas: ativados',pitchbtn_off:'Telhados inclinados das casas: desativados',trafbtn_on:'Trânsito habitual (estimativa): ativado',trafbtn_off:'Trânsito habitual (estimativa): desativado',traffic_est:'Estimativa para {d} às {h} pelo tipo de via, dia e hora — não são dados medidos',recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
 let treesOn=true, treeDens=.4;
-const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
+const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#0a0d14',o1:'#0e3b44',o2:'#11505a',p:'#0b2e35',p2:'#0e3b44'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
   const c=p.class, sc=p.subclass||'';
   if(c==='wood'||/forest|wood/.test(sc)) return 13;
@@ -1897,7 +1892,7 @@ function* roofsFillGen(c,H,kx,ky){ // a pezzi: le case vecchie restano a schermo
     const FR=q.flat?null:(q.fr||footRects(r));
     if(!FR){ // tetto piatto (case sovrapposte ad altri edifici)
       const pts=r.slice(0,n).map(p=>new TH.Vector2(p[0],p[1])), tr=TH.ShapeUtils.triangulateShape(pts,[]);
-      const ri=Math.floor(hash(q.o[0]*5.3+1,q.o[1]*4.1+9)*ROOF_N)%ROOF_N, rc=new TH.Color(day?ROOF_DAY[ri]:'#2a3048'), cc=[rc.r,rc.g,rc.b];
+      const ri=Math.floor(hash(q.o[0]*5.3+1,q.o[1]*4.1+9)*ROOF_N)%ROOF_N, rc=new TH.Color(day?ROOF_DAY[ri]:'#121824'), cc=[rc.r,rc.g,rc.b];
       for(const t of tr) tri(0,WP,WC,...t.map(k=>[ox+pts[k].x,-(oy+pts[k].y),top+.02]),cc);
     } else {
       const ang=FR.ang, u=[Math.cos(ang),Math.sin(ang)], v=[-u[1],u[0]], pitch=Math.round(26+8*q.hr);
@@ -2095,7 +2090,7 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const F=[],FC=[],E=[],EC=[],SH=[];
   const RS=roadStyle()||{road:C.road,casing:C.casing};
   const cRoad=new TH.Color(RS.road), cCas=new TH.Color(RS.casing), cCasSide=new TH.Color(RS.casing).multiplyScalar(.78),
-        cRoute=new TH.Color(C.route), cRouteC=new TH.Color(C.routeC).lerp(new TH.Color(C.route),.2), cPil=new TH.Color(day?0xc5c9d0:0x262d46);
+        cRoute=new TH.Color(C.route), cRouteC=new TH.Color(C.routeC).lerp(new TH.Color(C.route),.2), cPil=new TH.Color(day?0xc5c9d0:0x121824);
   const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
   const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
   const TH_=.45;
@@ -2335,7 +2330,7 @@ function treeCamUpdate(){ // posizione a terra della camera nelle coordinate loc
 function t3Theme(){
   roofTheme();
   if(!T3.ready) return; const day=C===THEMES.day;
-  T3.mat.color.set(day?0xffffff:0x56688f);
+  T3.mat.color.set(day?0xffffff:0x2c7f8f);
   T3.hemi.intensity=day?1.05:.7; T3.sun.intensity=day?1.1:.35;
   T3.shadow.material.opacity=day?.22:.3;
 }
@@ -2387,6 +2382,10 @@ function drawCloudLayer(day,near){
   return new Promise(res=>cv.toBlob(b=>res(URL.createObjectURL(b)),'image/png'));
 }
 async function skyTheme(){
+  if(C.grid){ // tema neon: cielo nero senza nuvole né luna, con un filo di luce ciano sull'orizzonte
+    if(SKY.theme==='neon') return; SKY.theme='neon';
+    $('skyfar').style.backgroundImage='none'; $('skynear').style.backgroundImage='none';
+    $('sky').style.background='linear-gradient(180deg,#000000 0%,#010307 70%,#04161c 92%,#0b3a44 99%,#2ee6ff 100%)'; return}
   const day=C===THEMES.day, key=day?'day':'night'; if(SKY.theme===key) return; SKY.theme=key;
   if(!SKY.cache[key]) SKY.cache[key]=await Promise.all([drawCloudLayer(day,false),drawCloudLayer(day,true)]);
   if(SKY.theme!==key) return;
@@ -2413,7 +2412,7 @@ function updateSky(dt){
     el.style.height=lh+'px'; el.style.top=(hy-lh+(id==='skynear'?12:-lh*.08))+'px';
     el.style.backgroundSize=`${w}px ${lh}px`; el.style.backgroundPositionX=x+'px';
     if(id==='skyfar'){ // la luna segue lo strato lontano ma è un elemento a parte, così non viene deformata dallo stiramento del panorama
-      const mo=$('moon'), night=C!==THEMES.day; mo.style.display=night?'block':'none';
+      const mo=$('moon'), night=C!==THEMES.day&&!C.grid; mo.style.display=night?'block':'none';
       if(night){let mx=x+.62*w; while(mx>Ws+40)mx-=w; while(mx<-40)mx+=w; const my=hy-lh-lh*.08+.3*lh;
         mo.style.transform=`translate(${(mx-15).toFixed(1)}px,${(my-15).toFixed(1)}px)`}
     }
@@ -2558,6 +2557,7 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   map.addLayer({id:'man-glow',type:'line',source:'man',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#e9fbff','line-width':8,'line-blur':8,'line-opacity':.4}});
   map.addLayer({id:'dest-pin',type:'circle',source:'dest',paint:{'circle-radius':12,'circle-color':'#ff4f6d','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
   map.addLayer({id:'pick-pin',type:'circle',source:'pick',paint:{'circle-radius':11,'circle-color':'#ffb547','circle-stroke-width':4,'circle-stroke-color':'#fff','circle-pitch-alignment':'map'}});
+  addGrid();
   setMode('sim');
   addTrafficLayer();
   requestAnimationFrame(frame);
@@ -2565,6 +2565,24 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   const demo=await getRoute(START,DEMO_END);
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
 });
+// ---------- griglia neon sul terreno: linee ciano ogni 50 m, ricalcolate quando ci si allontana ----------
+const GRID={step:50,half:3000,c:null};
+function gridData(c){
+  const kx=111320*Math.cos(rad(c[1])), ky=110540, F=[], st=GRID.step, n=Math.round(GRID.half/st);
+  const x0=Math.round(c[0]*kx/st), y0=Math.round(c[1]*ky/st); // agganciata a multipli fissi di 50 m: non salta quando si ricalcola
+  for(let i=-n;i<=n;i++){const x=(x0+i)*st/kx, y=(y0+i)*st/ky;
+    F.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[x,(y0-n)*st/ky],[x,(y0+n)*st/ky]]}});
+    F.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:[[(x0-n)*st/kx,y],[(x0+n)*st/kx,y]]}})}
+  return {type:'FeatureCollection',features:F};
+}
+function addGrid(){
+  if(!C.grid) return; const c=map.getCenter().toArray(); GRID.c=c;
+  try{map.addSource('grid',{type:'geojson',data:gridData(c),tolerance:0});
+    const st=map.getStyle().layers, bef=(st.find(l=>l.type==='line'&&/road|highway|transport|tunnel|bridge|street/.test(l.id))||st.find(l=>l.type==='fill-extrusion'||l.type==='symbol')||{}).id;
+    map.addLayer({id:'grid',type:'line',source:'grid',paint:{'line-color':C.grid,'line-opacity':['interpolate',['linear'],['zoom'],13,.08,16,.16,19,.24],
+      'line-width':['interpolate',['linear'],['zoom'],13,.4,16,.8,19,1.4,21,2.2]}},bef)}catch(e){console.warn('griglia',e)}
+}
+setInterval(()=>{try{if(!GRID.c||!map.getSource('grid'))return; const p=explore?map.getCenter().toArray():veh; if(p&&hav(p,GRID.c)>1200){GRID.c=p;map.getSource('grid').setData(gridData(p))}}catch(e){}},2000);
 map.on('render',placeArrow);
 map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)trafDirty=true;if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||e.sourceId==='dem-terrain')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
@@ -2733,7 +2751,6 @@ $('exag').oninput=e=>{exag=+e.target.value;applyTerrain();scheduleBuild(300)};
 $('terr').onclick=()=>{terrOn=!terrOn;setToggle('terr',terrOn);applyTerrain()};
 $('arrows').onclick=()=>{arrowsOn=!arrowsOn;setToggle('arrows',arrowsOn);applyArrows()};
 $('autocam').onclick=()=>{autoCam=!autoCam;setToggle('autocam',autoCam)};
-$('theme').onchange=e=>setTheme(e.target.value);
 $('win').onclick=()=>{winOn=!winOn;setToggle('win',winOn);applyRound()};
 $('camsbtn').onclick=()=>{camsOn=!camsOn;setToggle('camsbtn',camsOn);updateCams()};
 $('poibtn').onclick=()=>{poiOn=!poiOn;setToggle('poibtn',poiOn);buildPoi3d();updatePoiMarkers();scheduleBuild(0)};
@@ -2759,7 +2776,7 @@ function showVal(id){const el=document.querySelector('.val[data-for="'+id+'"]');
 for(const id in VALFMT) $(id).addEventListener('input',()=>showVal(id));
 // Safari può ripristinare all'avvio i valori lasciati negli slider: li riportiamo sempre ai valori iniziali
 for(const el of document.querySelectorAll('input[type=range]')) el.value=el.defaultValue;
-$('theme').value='auto'; $('frame').value='';
+$('frame').value='';
 $('fovv').textContent=$('fov').value+'°';
 for(const id in VALFMT) showVal(id);
 for(const id of ['terr','arrows','autocam','win','camsbtn','round','poibtn','treesbtn','lmbtn','shbtn']) TOGGLES[id]=true; TOGGLES.trafbtn=true; TOGGLES.pitchbtn=true;
