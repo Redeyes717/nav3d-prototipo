@@ -1351,6 +1351,15 @@ function camAhead(c,dist){ // autovelox davanti a noi: sul percorso più avanti,
   if(route){const m=matchRoute(c.p);return m.off<40&&m.at>d?m.at-d:null}
   const a=Math.abs(((brg(veh,c.p)-vh+540)%360)-180);return a<55?dist:null;
 }
+function camMatch(p){ // come matchRoute ma su tutto il percorso (calcolato una volta per percorso): scarto laterale e distanza lungo il percorso
+  let best={off:1e9,at:0}; const lim=.004; // circa 300-450 m: i tratti più lontani si scartano subito
+  for(let i=0;i<route.length-1;i++){const q=route[i],r=route[i+1];
+    if(Math.min(q[0],r[0])-lim>p[0]||Math.max(q[0],r[0])+lim<p[0]||Math.min(q[1],r[1])-lim>p[1]||Math.max(q[1],r[1])+lim<p[1]) continue;
+    const a=locM(q,p),b=locM(r,p),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;
+    let t=(-a[0]*dx-a[1]*dy)/L2; t=t<0?0:t>1?1:t; const off=Math.hypot(a[0]+t*dx,a[1]+t*dy);
+    if(off<best.off) best={off,at:cum[i]+t*(cum[i+1]-cum[i])}}
+  return best;
+}
 function updateCams(){
   if(!camsOn){for(const m of camMk.values())m.remove();camMk.clear();$('camalert').hidden=true;return}
   const ref=explore?map.getCenter().toArray():veh;
@@ -1358,7 +1367,10 @@ function updateCams(){
   let best=null;
   for(const c of cams.values()){
     const dv=hav(veh,c.p), dr=explore?Math.min(dv,hav(ref,c.p)):dv;
-    if(dr>6000){const m=camMk.get(c.id);if(m){m.remove();camMk.delete(c.id)}continue}
+    // con un percorso: solo gli autovelox sul percorso o entro 100 m, a qualsiasi distanza; senza percorso: tutti entro 6 km
+    if(route&&c.rk!==route){const mr=camMatch(c.p);c.rk=route;c.roff=mr.off;c.rat=mr.at}
+    const show=route?c.roff<=100&&c.rat>d-200:dr<=6000;
+    if(!show){const m=camMk.get(c.id);if(m){m.remove();camMk.delete(c.id)}continue}
     let m=camMk.get(c.id);
     if(!m){m=new maplibregl.Marker({element:camEl(c),anchor:'center'}).setLngLat(c.p).addTo(map);camMk.set(c.id,m)}
     const ah=dv<1500?camAhead(c,dv):null, el=m.getElement();
