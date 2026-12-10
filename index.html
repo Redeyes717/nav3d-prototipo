@@ -1372,9 +1372,9 @@ function updateCams(){
   let best=null;
   for(const c of cams.values()){
     const dv=hav(veh,c.p), dr=explore?Math.min(dv,hav(ref,c.p)):dv;
-    // con un percorso: solo gli autovelox sul percorso o entro 100 m, a qualsiasi distanza; senza percorso: tutti entro 6 km
+    // con un percorso: gli autovelox sul percorso o entro 100 m (a qualsiasi distanza) più tutti quelli entro 300 m dalla macchina; senza percorso: tutti entro 6 km
     if(route&&c.rk!==route){const mr=camMatch(c.p);c.rk=route;c.roff=mr.off;c.rat=mr.at}
-    const show=route?c.roff<=100&&c.rat>d-200:dr<=6000;
+    const show=route?(c.roff<=100&&c.rat>d-200)||dv<=300:dr<=6000;
     if(!show){const m=camMk.get(c.id);if(m){m.remove();camMk.delete(c.id)}continue}
     let m=camMk.get(c.id);
     if(!m){m=new maplibregl.Marker({element:camEl(c),anchor:'center'}).setLngLat(c.p).addTo(map);camMk.set(c.id,m)}
