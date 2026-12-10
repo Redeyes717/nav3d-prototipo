@@ -164,7 +164,6 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
       </defs>
       <circle cx="60" cy="60" r="56" fill="url(#glow)"/>
       <circle class="halo" cx="60" cy="60" r="40" fill="none" stroke="#38d6ff" stroke-width="3"/>
-      <ellipse cx="60" cy="72" rx="26" ry="10" fill="#000" opacity=".55" filter="url(#blur)"/>
       <path d="M60 18 L88 88 L60 74 L32 88 Z" fill="#0b5fa8" transform="translate(0 6)"/>
       <path d="M60 18 L88 88 L60 74 L32 88 Z" fill="url(#top)" stroke="#0a6fd6" stroke-width="2.5" stroke-linejoin="round"/>
       <path d="M60 18 L60 74 L32 88 Z" fill="#000" opacity=".12"/>
@@ -222,7 +221,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <button id="pitchbtn" class="on" aria-pressed="true"></button>
     <button id="perfbtn" aria-pressed="false"></button>
     <button id="lmbtn" class="on" aria-pressed="true"></button>
-    <button id="shbtn" class="on" aria-pressed="true"></button>
+    <button id="shbtn" class="on" aria-pressed="true" hidden></button>
     <button id="round" class="on" aria-pressed="true"></button>
     <label><span data-i18n="kmhset_l">Velocità simulata (km/h)</span> <span class="val" data-for="kmhset"></span><input id="kmhset" type="range" autocomplete="off" min="20" max="130" step="5" value="50"></label>
     <button id="restart" data-i18n="restart">Ricomincia percorso</button>
@@ -673,7 +672,7 @@ function lmChurch(ring,o,kx,ky,area,h,P,out){
 }
 
 // ---------- ombre dal Sole: posizione del Sole calcolata da coordinate GPS e ora ----------
-let SUN={alt:-1,az:0}, shadowsOn=true;
+let SUN={alt:-1,az:0}, shadowsOn=false; // tema 2: nessuna ombra, lo sfondo è nero
 function sunPos(ms,lat,lon){ // algoritmo solare semplificato (precisione ~0,5°)
   const R=Math.PI/180, n=ms/86400000+2440587.5-2451545, L=(280.46+.9856474*n)%360, g=((357.528+.9856003*n)%360)*R;
   const lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*R, eps=(23.439-4e-7*n)*R;
@@ -688,7 +687,7 @@ function updateSun(){
   // la luce che colora le facciate degli edifici arriva dalla stessa direzione del Sole
   if(SUN.alt>0&&C===THEMES.day) try{map.setLight({anchor:'map',color:'#ffffff',intensity:.32,position:[1.4,SUN.az,Math.max(10,90-SUN.alt)]})}catch(e){}
 }
-const shadowOK=()=>shadowsOn&&SUN.alt>1.5&&C===THEMES.day;
+const shadowOK=()=>false; // tema 2: ombre del sole disattivate
 function shadowVec(){ // spostamento dell'ombra per ogni metro di altezza (metri est, metri nord)
   const k=Math.min(6,1/Math.tan(SUN.alt*Math.PI/180)), d=(SUN.az+180)*Math.PI/180; return [Math.sin(d)*k,Math.cos(d)*k];
 }
@@ -1159,7 +1158,7 @@ function buildArrows(){
   const fc={type:'FeatureCollection',features:feats};
   for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(fc);
 }
-function applyArrows(){for(const id of ['man-3d','man-sh-fill','man-sh-soft','man-glow','man-glow-wide'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
+function applyArrows(){for(const id of ['man-3d','man-glow','man-glow-wide'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
 function manFactor(){ // 0 = camera scelta dall'utente, 1 = vista ravvicinata dall'alto sulla svolta
   let f=0; for(const at of mans){const k=at-d; if(k<-MAN_AFTER||k>MAN_BEFORE) continue;
     f=Math.max(f,k>MAN_FULL?(MAN_BEFORE-k)/(MAN_BEFORE-MAN_FULL):1)}
@@ -2028,7 +2027,7 @@ function t3Layer(){
       const G=t3Geoms();
       for(const k in G){const im=new TH.InstancedMesh(G[k],T3.mat,2500);im.instanceColor=new TH.InstancedBufferAttribute(new Float32Array(2500*3).fill(1),3);im.count=0;im.frustumCulled=false;im.instanceMatrix.setUsage(TH.DynamicDrawUsage);this.scene.add(im);T3.meshes[k]=im}
       const sg=new TH.CircleGeometry(1,18); T3.shadow=new TH.InstancedMesh(sg,treePersp(new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false})),6000);
-      T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;this.scene.add(T3.shadow);
+      T3.shadow.count=0;T3.shadow.frustumCulled=false;T3.shadow.renderOrder=-1;T3.shadow.visible=false;this.scene.add(T3.shadow); // tema 2: senza ombre
       this.renderer=new TH.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true}); this.renderer.autoClear=false;
       buildCompass3D(this); buildRoofScene(); buildSigScene(); buildBridgeScene(); buildJunctionScene();
       T3.ready=true; t3Theme(); scheduleBuild(0);
@@ -2060,7 +2059,7 @@ function buildJunctionScene(){
   JV.mFill=new TH.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:1,side:TH.DoubleSide}); // corpo pieno
   JV.mRoute=new TH.MeshBasicMaterial({color:0x1484ff,transparent:true,opacity:.95,side:TH.DoubleSide,depthWrite:false});
   JV.mEdge=new TH.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95});
-  JV.mShadow=new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.16,depthWrite:false});
+  JV.mShadow=new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0,depthWrite:false,visible:false}); // tema 2: senza ombre
   JV.ready=true;
 }
 function junctionBuild(at){
@@ -2085,7 +2084,7 @@ function junctionBuild(at){
   const sv=shadowOK()?shadowVec():[-.55,-.35];
   const ends2=ends; const G=deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek), F=G.F,FC=G.FC,E=G.E,EC=G.EC,SH=G.SH;
   const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===JV.mShadow?0:1;JV.scene.add(m);JV.meshes.push(m)};
-  mk(SH,null,JV.mShadow); mk(F,FC,JV.mFill); mk(E,EC,JV.mEdge,true);
+  mk(F,FC,JV.mFill); mk(E,EC,JV.mEdge,true);
   JV.has=true;
 }
 // corpo 3D di una strada sopraelevata (usato da svincoli e ponti): asfalto, spessore in cemento, barriere, strisce, piloni, ombra
@@ -2158,7 +2157,7 @@ function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costrui
 }
 function renderJunction(L,matrix){
   if(!JV.ready||!JV.has||JV.alpha<.02||!JV.origin) return; const TH=THREE;
-  JV.mFill.opacity=JV.alpha; JV.mFill.transparent=JV.alpha<.99; JV.mEdge.opacity=.95*JV.alpha; JV.mShadow.opacity=(C===THEMES.day?.22:.35)*JV.alpha;
+  JV.mFill.opacity=JV.alpha; JV.mFill.transparent=JV.alpha<.99; JV.mEdge.opacity=.95*JV.alpha; JV.mShadow.opacity=0;
   const mc=maplibregl.MercatorCoordinate.fromLngLat(JV.origin,0), s=mc.meterInMercatorCoordinateUnits(), el=map.getTerrain()?(map.transform.elevation||0):0;
   JV.cam.projectionMatrix=new TH.Matrix4().fromArray(matrix).multiply(new TH.Matrix4().makeTranslation(mc.x,mc.y,-el*s).scale(new TH.Vector3(s,s,s)));
   L.renderer.render(JV.scene,JV.cam); if(JV.alpha<.99) map.triggerRepaint(); // ridisegna di continuo solo durante la dissolvenza
@@ -2221,8 +2220,8 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   const nearRoute=rp.length?(q=>{let b=1e9;for(let i=0;i<rp.length-1;i++){const a=rp[i],bb=rp[i+1];if(!a||!bb)continue;const dx=bb[0]-a[0],dy=bb[1]-a[1],L=dx*dx+dy*dy||1;let t=((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L;t=t<0?0:t>1?1:t;b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b}):null;
   const G=deckGeom(segs,day,terr,base,shadowOK()?shadowVec():[-.55,-.35],nearRoute,new Map(),()=>'');
   const mk=(P,Cc,mat,lines)=>{if(!P.length)return;const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));if(Cc)g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));const m=lines?new TH.LineSegments(g,mat):new TH.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=lines?3:mat===BRG.mShadow?0:1;BRG.scene.add(m);BRG.meshes.push(m)};
-  BRG.mShadow.opacity=day?.22:.35;
-  mk(G.SH,null,BRG.mShadow); mk(G.F,G.FC,BRG.mFill); mk(G.E,G.EC,BRG.mEdge,true);
+  BRG.mShadow.opacity=0; BRG.mShadow.visible=false; // tema 2: senza ombre
+  mk(G.F,G.FC,BRG.mFill); mk(G.E,G.EC,BRG.mEdge,true);
   map.triggerRepaint();
 }
 function renderBridges(L,matrix){
@@ -2308,7 +2307,7 @@ function buildCompass3D(L){
   coin.add(edge,backF,face);
   CMP.coinSpin=new TH.Group(); CMP.coinSpin.add(coin);
   CMP.shadow=new TH.Mesh(new TH.CircleGeometry(1,32),new TH.MeshBasicMaterial({color:0x000000,opacity:.25,...top}));
-  CMP.root=new TH.Group(); CMP.root.add(CMP.fill,CMP.ring,CMP.ticks,CMP.shadow,CMP.coinSpin); CMP.scene.add(CMP.root);
+  CMP.root=new TH.Group(); CMP.shadow.visible=false; CMP.root.add(CMP.fill,CMP.ring,CMP.ticks,CMP.shadow,CMP.coinSpin); // tema 2: senza ombra CMP.scene.add(CMP.root);
   CMP.ready=true; $('compass').style.visibility='hidden';
 }
 function renderCompass3D(L,matrix){
@@ -2362,7 +2361,7 @@ function t3Fill(c,trees,kx,ky){
     Q.setFromAxisAngle(Z,q.rot); S.set(q.s,q.s,q.s*(.9+.25*q.h3)); P.set(q.x,-q.y,z); // y verso sud come le coordinate Mercator
     M.compose(P,Q,S); im.setMatrixAt(cnt[k],M);
     col.setRGB(.88+.24*q.h3,.9+.2*q.h1,.86+.2*q.h2); im.setColorAt(cnt[k],col); cnt[k]++;
-    if(sc<6000){const r=1.9*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
+    if(T3.shadow.visible&&sc<6000){const r=1.9*q.s;S.set(r*1.15,r,1);P.set(q.x+r*.25,-q.y+r*.3,z+.15);M.compose(P,new TH.Quaternion(),S);T3.shadow.setMatrixAt(sc++,M)}
   }
   for(const k in T3.meshes){const im=T3.meshes[k];im.count=cnt[k];im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true}
   T3.shadow.count=sc;T3.shadow.instanceMatrix.needsUpdate=true;
@@ -2566,8 +2565,8 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   const empty={type:'FeatureCollection',features:[]};
   map.addSource('man',{type:'geojson',data:empty}); map.addSource('man-sh',{type:'geojson',data:empty});
   const bR=map.getLayer('rb0')?'rb0':undefined;
-  map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
-  map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
+  map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',layout:{visibility:'none'},paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
+  map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',layout:{visibility:'none'},paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
   // alone luminoso pulsante attorno alle frecce di svolta (sotto la freccia, sopra la strada)
   map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
   // alone sopra la freccia, così resta visibile anche di giorno e sopra la linea del percorso
