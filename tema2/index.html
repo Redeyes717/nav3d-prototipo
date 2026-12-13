@@ -2307,7 +2307,8 @@ function buildCompass3D(L){
   coin.add(edge,backF,face);
   CMP.coinSpin=new TH.Group(); CMP.coinSpin.add(coin);
   CMP.shadow=new TH.Mesh(new TH.CircleGeometry(1,32),new TH.MeshBasicMaterial({color:0x000000,opacity:.25,...top}));
-  CMP.root=new TH.Group(); CMP.shadow.visible=false; CMP.root.add(CMP.fill,CMP.ring,CMP.ticks,CMP.shadow,CMP.coinSpin); // tema 2: senza ombra CMP.scene.add(CMP.root);
+  CMP.root=new TH.Group(); CMP.shadow.visible=false; // tema 2: senza ombra
+  CMP.root.add(CMP.fill,CMP.ring,CMP.ticks,CMP.shadow,CMP.coinSpin); CMP.scene.add(CMP.root);
   CMP.ready=true; $('compass').style.visibility='hidden';
 }
 function renderCompass3D(L,matrix){
