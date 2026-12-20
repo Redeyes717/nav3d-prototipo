@@ -232,6 +232,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../monumenti/monumenti.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -342,7 +343,7 @@ function autoTheme(){return 'night'} // tema unico: niente giorno/notte
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
-const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true},interactive:true});
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="../monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
 
 // ---------- tema notte applicato a qualunque stile ----------
 // nomi e numeri delle strade lungo la linea: molto più distanziati (prima si ripetevano ogni ~250 px)
@@ -573,6 +574,9 @@ Object.assign(I18N.de,{lmbtn_on:'3D-Wahrzeichen: an',lmbtn_off:'3D-Wahrzeichen: 
 Object.assign(I18N.es,{lmbtn_on:'Monumentos 3D: activados',lmbtn_off:'Monumentos 3D: desactivados'});
 Object.assign(I18N.pt,{lmbtn_on:'Monumentos 3D: ativados',lmbtn_off:'Monumentos 3D: desativados'});
 let lmOn=true, ovtPartLayer=null;
+// modelli 3D pronti (oltre 3.500 nel mondo): sostituiscono la sagoma quando sono caricati, vedi monumenti/
+const MON=window.Monumenti?Monumenti(map,{base:'../monumenti/',on:true,pos:()=>explore||!veh?map.getCenter().toArray():veh,night:()=>C!==THEMES.day,onChange:()=>scheduleBuild(0),tint:[.6,.88,1]}):null;
+const monCovers=ring=>lmOn&&MON&&MON.covers(ring);
 const CHURCH=/^(church|cathedral|chapel|basilica|monastery)$/;
 const NAMED_COL={white:'#f2f2f0',grey:'#9aa0a6',gray:'#9aa0a6',lightgrey:'#c8cbd0',lightgray:'#c8cbd0',darkgrey:'#5d636b',silver:'#c0c4c8',beige:'#e8dcc0',cream:'#f1e6cc',yellow:'#e8cf7a',brown:'#8a5a3c',red:'#b5523b',orange:'#d9894a',green:'#5f8a5a',blue:'#5b7fa8',black:'#3a3a3a',pink:'#e7b7b0',tan:'#d2b48c',gold:'#d4af37',copper:'#6fa58c'};
 function parseCol(v){if(!v)return null;v=String(v).trim().toLowerCase();if(/^#[0-9a-f]{6}$/.test(v))return v;if(/^#[0-9a-f]{3}$/.test(v))return '#'+[...v.slice(1)].map(x=>x+x).join('');return NAMED_COL[v.replace(/[\s_-]/g,'')]||null}
@@ -792,6 +796,7 @@ function addRounded(st){
   map.addSource('trees',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.05});
   map.addLayer({id:'trees',type:'fill-extrusion',source:'trees',minzoom:14.5,paint:{'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},below);
   styleTrees();
+  if(MON){try{MON.add(below)}catch(e){console.warn('Monumenti non disponibili',e)}}
   if(window.THREE){try{map.addLayer(t3Layer(),below)}catch(e){console.warn('Three.js non disponibile',e)}}
   map.addSource('roof',{type:'geojson',data:{type:'FeatureCollection',features:[]},buffer:0,tolerance:.1});
   map.addLayer({id:'roof',type:'fill-extrusion',source:'roof',paint:{}},below); styleRoof();
@@ -843,7 +848,7 @@ function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; QUAL.win=QUAL.lv<QUAL_F.length-1; 
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
   e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
-map.on('render',()=>{ if(!PERF.on) return; const t=performance.now(), f=PERF.frames; f.push(t); while(f.length&&t-f[0]>2000) f.shift(); if(!PERF.last||t-PERF.last>500){PERF.last=t;perfShow()} });
+map.on('render',()=>{ if(!PERF.on) return; const t=performance.now(), f=PERF.frames; f.push(t); while(f.length&&t-f[0]>2000) f.shift(); if(!PERF.last||t-PERF.last>500){PERF.last=t;if(MON&&MON.n)PERF.t.Monumenti=MON.ms;perfShow()} });
 function scheduleBuild(ms=400){ // a frequenza limitata: durante il caricamento non rimanda all'infinito
   if(buildPending&&ms>0) return;
   clearTimeout(buildT); buildPending=true;
@@ -994,6 +999,9 @@ function* buildRounded_(){
     for(const poly of polys){
       const o=poly[0][0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
       const key=(f.id??'')+':'+o[0].toFixed(6)+','+o[1].toFixed(6); if(seen.has(key)) continue; seen.add(key);
+      if(monCovers(poly[0])){ // al suo posto c'è il modello 3D: resta solo l'ombra
+        if(SV){const q=f.properties, H=q.height||q.render_height||(q.num_floors?q.num_floors*FLOOR:0)||12; SH.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[shadowFromLL(poly[0],0,H,SV)]}})}
+        continue}
       if(lmOn&&src==='ovt'&&ovtPartLayer&&f.properties.has_parts) continue; // disegnato dalle sue parti 3D
       // casa con tetto a falde? piccola pianta, al massimo 4 piani, ~85% dei casi (distribuite qua e là)
       let rawA=0; for(let i=0;i<poly[0].length-1;i++){const a=poly[0][i],b=poly[0][i+1];rawA+=((a[0]-o[0])*kx)*((b[1]-o[1])*ky)-((b[0]-o[0])*kx)*((a[1]-o[1])*ky)} rawA=Math.abs(rawA)/2;
@@ -1044,7 +1052,7 @@ function* buildRounded_(){
       const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];
       for(const poly of polys){
         const o=poly[0][0]; if(Math.abs(o[0]-c[0])*kx>BR||Math.abs(o[1]-c[1])*ky>BR) continue;
-        const key=(f.id??'')+':'+o[0].toFixed(6)+','+o[1].toFixed(6); if(ps.has(key)) continue; ps.add(key);
+        const key=(f.id??'')+':'+o[0].toFixed(6)+','+o[1].toFixed(6); if(ps.has(key)) continue; ps.add(key); if(monCovers(poly[0])) continue;
         const ring=roundRing(poly[0],.8,o,kx,ky); if(!ring) continue;
         let area=0; for(let i=0;i<ring.length-1;i++) area+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
         lmPart(ring,o,kx,ky,Math.abs(area)/2,f.properties,LM);
@@ -2778,7 +2786,7 @@ $('poibtn').onclick=()=>{poiOn=!poiOn;setToggle('poibtn',poiOn);buildPoi3d();upd
 let densT=0;
 $('dens').oninput=e=>{treeDens=+e.target.value;$('densv').textContent=Math.round(treeDens*100)+'%';clearTimeout(densT);densT=setTimeout(()=>scheduleBuild(0),200)};
 $('treesbtn').onclick=()=>{treesOn=!treesOn;setToggle('treesbtn',treesOn);buildTrees(lastBuild||veh,700)};
-$('lmbtn').onclick=()=>{lmOn=!lmOn;setToggle('lmbtn',lmOn);scheduleBuild(0)};
+$('lmbtn').onclick=()=>{lmOn=!lmOn;if(MON)MON.set(lmOn);setToggle('lmbtn',lmOn);scheduleBuild(0)};
 $('shbtn').onclick=()=>{shadowsOn=!shadowsOn;setToggle('shbtn',shadowsOn);scheduleBuild(0);poiBuildRef=null};
 setInterval(()=>{scheduleBuild(0);poiBuildRef=null},300000); // il Sole si sposta: ombre aggiornate ogni 5 minuti
 $('trafbtn').onclick=()=>{trafOn=!trafOn;setToggle('trafbtn',trafOn);buildTraffic(true)};

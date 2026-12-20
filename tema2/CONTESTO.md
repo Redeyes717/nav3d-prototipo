@@ -26,6 +26,7 @@ Questo file riassume il progetto, così una nuova chat può ripartire da qui.
   - `JV`: junction view;
   - `T3`: alberi;
   - bussola.
+- **Monumenti 3D:** oltre 3.500 modelli pronti in `monumenti/`, condivisi con il tema originale. Li gestisce `MON` (layer `mon3d`); `monCovers` toglie la sagoma dell'edificio quando il modello è caricato. Dettagli in `monumenti/LEGGIMI.md`.
 - **Colori:** temi giorno e notte nell'oggetto `THEMES`, attivati da `setTheme`, `recolor` e `recolorExtras`. Gli stili strade sono in `roadStyle()`.
 - **Edifici arrotondati:** `buildRounded_()` è un generatore e il calcolo procede a pezzi di massimo 6 ms per fotogramma, gestiti da `WORK`/`workRun`. Anche i compiti in coda (`stage`) possono essere generatori, per esempio `roofsFillGen`.
 - **Edifici nascosti:** `makeCull` salta gli edifici fuori dal campo visivo, dietro le montagne o coperti da palazzi. Il controllo si fa da 3 punti di vista: la camera adesso e la camera a +175 e +350 m lungo il percorso.
