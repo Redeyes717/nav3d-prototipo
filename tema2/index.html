@@ -187,7 +187,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <div class="kv"><b id="rem">--</b><span>min</span></div>
     <div class="kv"><b id="km">--</b><span>km</span></div></div>
     <div class="sp"></div>
-    <div id="btns"><button id="simbtn" data-i18n="sim" data-i18n-title="sim_title">Simula</button><button id="stop" data-i18n="stop">Stop</button><button id="cfg" aria-expanded="false" data-i18n="cfg">Grafica</button><button id="play">Pausa</button><button id="mult" data-i18n-aria="sim_speed">×1</button><button id="skipman" data-i18n-aria="skip_man" data-i18n-title="skip_man"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z" fill="currentColor"/><rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor"/></svg></button></div>
+    <div id="btns"><button id="voicebtn" aria-label="Voce"></button><button id="simbtn" data-i18n="sim" data-i18n-title="sim_title">Simula</button><button id="stop" data-i18n="stop">Stop</button><button id="cfg" aria-expanded="false" data-i18n="cfg">Grafica</button><button id="play">Pausa</button><button id="mult" data-i18n-aria="sim_speed">×1</button><button id="skipman" data-i18n-aria="skip_man" data-i18n-title="skip_man"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z" fill="currentColor"/><rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor"/></svg></button></div>
   </div>
   <div id="hs" class="card"><span id="hsv">×1,0</span><input id="hsl" type="range" autocomplete="off" min="0.2" max="3" step="0.1" value="1" data-i18n-aria="hs_aria"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20" fill="none" stroke="#8ea0c4" stroke-width="2" stroke-linejoin="round"/></svg></div>
   <button id="recenter" class="card" hidden data-i18n="recenter">Ricentra</button>
@@ -319,6 +319,7 @@ function applyLang(){
   lastTurnKey='';
   if(typeof setBh==='function') $('hsv').textContent='×'+nf1.format(bh);
   setMapLang();
+  try{voiceBtn()}catch(e){}
 }
 function setMapLang(){ // nomi sulla mappa nella lingua scelta, dove OpenStreetMap li ha
   if(!map||!map.isStyleLoaded()) return;
@@ -1146,7 +1147,7 @@ async function getRoute(from,to){
   }
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
-const MAN_PITCH=0, MAN_ZOOM_OUT=1.8, /* in svolta: camera verticale sopra la freccia e zoom out ben visibile (1,8 livelli: inquadratura ~3,5 volte più ampia) */ MAN_BEFORE=220, MAN_FULL=120, MAN_AFTER=25;
+const MAN_PITCH=0, MAN_ZOOM_OUT=.8, /* in svolta: camera verticale sopra la freccia e zoom out moderato (0,8 livelli: inquadratura ~1,7 volte più ampia), così la svolta resta grande */ MAN_BEFORE=220, MAN_FULL=120, MAN_AFTER=25;
 const isMan=s=>s.type!=='depart'&&s.type!=='arrive'&&(/left|right|uturn/.test(s.mod)||s.type==='roundabout'||s.type==='rotary');
 function arrowPoly(s0,s1){ // poligono freccia in metri locali lungo il percorso, poi in lng/lat
   const o=ptAt(s0), kx=111320*Math.cos(rad(o[1])), ky=110540;
@@ -1224,7 +1225,7 @@ function tunnelCheck(){
   if(explore) on=false;
   if(on!==inTunnel){inTunnel=on; $('tunnelov').classList.toggle('on',on)}
 }
-function setRoute(r){
+function setRoute(r){ voiceReset();
   saveCam(); inMan=false; manEnd=0; // registra la camera di guida scelta prima della partenza
   route=r.coords; steps=r.steps; avgMs=r.ms; cum=[0];
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
@@ -1266,6 +1267,7 @@ function hud(){
     const tx=maneuverText(nx.type,nx.type==='arrive'?'':nx.mod);
     $('tname').textContent=nx.name?`${tx} · ${nx.name}`:tx;}
   $('tdist').textContent=arrived?t('arrived'):fmtD(nx.at-d);
+  voiceTick(nx);
   const remM=Math.max(0,total-d), sec=remM/avgMs*(trafOn?trafFactor:1), eta=new Date(Date.now()+sec*1000); // tempo corretto con il traffico stimato
   $('rem').textContent=Math.ceil(sec/60);
   $('km').textContent=nf1.format(remM/1000);
@@ -1386,10 +1388,62 @@ function updateCams(){
     if(ah!=null&&ah<900&&(!best||ah<best.a)) best={c,a:ah};
   }
   const al=$('camalert');
-  if(best){al.hidden=false;$('cama-d').textContent=fmtD(best.a);$('cama-v').textContent=best.c.v?best.c.v+' km/h':'';al.classList.toggle('close',best.a<400)}
+  if(best){al.hidden=false;voiceCam(best.c,best.a);$('cama-d').textContent=fmtD(best.a);$('cama-v').textContent=best.c.v?best.c.v+' km/h':'';al.classList.toggle('close',best.a<400)}
   else al.hidden=true;
 }
 
+// ---------- istruzioni vocali: completa (svolte + avvisi), solo avvisi, muta; un pulsante a rotazione ----------
+const VOICE={
+  it:{in:'Tra {d}, {m}',now:'{m}',cont:'Prosegui per {d}',arr:'Sei arrivato a destinazione',arrIn:'Tra {d}, arriverai a destinazione',cam:'Autovelox tra {d}',camv:'Autovelox tra {d}, limite {v}',on:', su {n}',m:'metri',km:'chilometri',full:'Voce: completa',alerts:'Voce: solo avvisi',mute:'Voce: muta'},
+  en:{in:'In {d}, {m}',now:'{m}',cont:'Continue for {d}',arr:'You have arrived at your destination',arrIn:'In {d}, you will reach your destination',cam:'Speed camera in {d}',camv:'Speed camera in {d}, limit {v}',on:', onto {n}',m:'meters',km:'kilometers',full:'Voice: full',alerts:'Voice: alerts only',mute:'Voice: muted'},
+  fr:{in:'Dans {d}, {m}',now:'{m}',cont:'Continuez sur {d}',arr:'Vous êtes arrivé à destination',arrIn:'Dans {d}, vous arriverez à destination',cam:'Radar dans {d}',camv:'Radar dans {d}, limite {v}',on:', sur {n}',m:'mètres',km:'kilomètres',full:'Voix : complète',alerts:'Voix : alertes seules',mute:'Voix : muette'},
+  de:{in:'In {d} {m}',now:'{m}',cont:'Folgen Sie der Straße für {d}',arr:'Sie haben Ihr Ziel erreicht',arrIn:'In {d} erreichen Sie Ihr Ziel',cam:'Blitzer in {d}',camv:'Blitzer in {d}, Limit {v}',on:', auf {n}',m:'Metern',km:'Kilometern',full:'Sprache: vollständig',alerts:'Sprache: nur Warnungen',mute:'Sprache: stumm'},
+  es:{in:'En {d}, {m}',now:'{m}',cont:'Continúa durante {d}',arr:'Has llegado a tu destino',arrIn:'En {d}, llegarás a tu destino',cam:'Radar a {d}',camv:'Radar a {d}, límite {v}',on:', por {n}',m:'metros',km:'kilómetros',full:'Voz: completa',alerts:'Voz: solo avisos',mute:'Voz: silencio'},
+  pt:{in:'Daqui a {d}, {m}',now:'{m}',cont:'Continue durante {d}',arr:'Chegou ao seu destino',arrIn:'Daqui a {d}, chega ao seu destino',cam:'Radar a {d}',camv:'Radar a {d}, limite {v}',on:', para {n}',m:'metros',km:'quilómetros',full:'Voz: completa',alerts:'Voz: só alertas',mute:'Voz: silêncio'}};
+const VMODES=['full','alerts','mute'];
+let voiceMode=(()=>{try{const v=localStorage.getItem('nav3d2-voice');return VMODES.includes(v)?v:'full'}catch(e){return 'full'}})();
+if(EMBED) voiceMode='mute'; // nell'app nativa la voce la gestisce l'app
+const VSAID=new Set(); let vArrSaid=false, vLastMan=null, vUnlocked=false;
+const VT=()=>VOICE[lang]||VOICE.it;
+function voiceReset(){VSAID.clear();vArrSaid=false;vLastMan=null}
+function vDist(m){ const L=VT();
+  if(m>=1000){const k=Math.round(m/100)/10; return (Number.isInteger(k)?k:nf1.format(k))+' '+L.km}
+  return (m>=300?Math.round(m/100)*100:Math.round(m/50)*50||50)+' '+L.m }
+function say(txt,prio){
+  if(!txt||!('speechSynthesis' in window)) return;
+  try{ const u=new SpeechSynthesisUtterance(txt); u.lang=locale(); u.rate=1; u.pitch=1;
+    const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith(lang)); if(vs.length) u.voice=vs.find(v=>v.localService)||vs[0];
+    if(prio) speechSynthesis.cancel(); speechSynthesis.speak(u) }catch(e){}
+}
+function voiceTick(nx){ // annunci alle soglie: lontano, vicino, ora
+  if(voiceMode!=='full'||!route||explore) return;
+  if(arrived){ if(!vArrSaid){vArrSaid=true;say(VT().arr)} return }
+  if(!nx) return;
+  const L=VT(), dist=nx.at-d, v=Math.max(8,mode==='gps'&&gps?gps.speed:kmhSet/3.6*(mode==='sim'?mult:1)), key=nx.type+nx.mod+nx.at;
+  const isArr=nx.type==='arrive', isTurn=isArr||isMan(nx)||/^(fork|merge|on ramp|off ramp|end of road|roundabout|rotary)$/.test(nx.type);
+  if(!isTurn) return;
+  const far=v>25?2000:v>14?800:400, mid=v>25?500:200, now=Math.max(25,v*3);
+  const mt=maneuverText(nx.type,isArr?'':nx.mod).toLowerCase(), on=nx.name&&!isArr?L.on.replace('{n}',nx.name):'';
+  const phrase=d2=>isArr?L.arrIn.replace('{d}',vDist(d2)):L.in.replace('{d}',vDist(d2)).replace('{m}',mt)+on;
+  if(dist<=now){ if(!VSAID.has(key+'n')){VSAID.add(key+'n');VSAID.add(key+'m');VSAID.add(key+'f'); if(!isArr) say(cap(L.now.replace('{m}',mt)+on)); vLastMan=key} return }
+  if(dist<=mid*1.15&&dist>now*1.5){ if(!VSAID.has(key+'m')){VSAID.add(key+'m');VSAID.add(key+'f'); say(phrase(dist))} return }
+  if(dist<=far*1.1&&dist>mid*1.6){ if(!VSAID.has(key+'f')){VSAID.add(key+'f'); say(phrase(dist))} return }
+  if(dist>3000&&vLastMan&&!VSAID.has(key+'c')){ VSAID.add(key+'c'); say(L.cont.replace('{d}',vDist(dist))) } // dopo una svolta, se la prossima è lontana
+}
+function voiceCam(c,a){ // avviso autovelox: una volta per autovelox, anche in modalità "solo avvisi"
+  if(voiceMode==='mute'||!c||VSAID.has('cam'+c.id)) return; VSAID.add('cam'+c.id);
+  const L=VT(); say(c.v?L.camv.replace('{d}',vDist(a)).replace('{v}',c.v+' km/h'):L.cam.replace('{d}',vDist(a)),true);
+}
+function voiceBtn(){ const b=$('voicebtn'); if(!b) return; const L=VT();
+  const ico={full:'<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+    alerts:'<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M18 7v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="18" cy="17" r="1.4" fill="currentColor"/></svg>',
+    mute:'<svg width="18" height="18" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'}[voiceMode];
+  b.innerHTML=ico; b.title=L[voiceMode]; b.setAttribute('aria-label',L[voiceMode]); b.classList.toggle('on',voiceMode!=='mute') }
+if($('voicebtn')){ $('voicebtn').onclick=()=>{
+  voiceMode=VMODES[(VMODES.indexOf(voiceMode)+1)%3]; try{localStorage.setItem('nav3d2-voice',voiceMode)}catch(e){}
+  voiceBtn(); msg(VT()[voiceMode],1500); if(voiceMode==='mute'){try{speechSynthesis.cancel()}catch(e){}} else say(VT()[voiceMode],true) };
+  voiceBtn(); }
+document.addEventListener('pointerdown',()=>{ if(vUnlocked||!('speechSynthesis' in window)) return; vUnlocked=true; try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){} },{capture:true}); // Safari: la voce si sblocca al primo tocco
 // ---------- stazioni di servizio, ricarica elettrica, aree di servizio, ristoro: dati OSM + modelli 3D ----------
 Object.assign(I18N.it,{poi_err:'Servizi: server dati non raggiungibile, riprovo tra poco',poibtn_on:'Servizi 3D: attivi',poibtn_off:'Servizi 3D: disattivati',poi_loading:'Servizi: caricamento…',poi_n:'Servizi caricati: {f} carburante, {e} ricarica, {s} aree di servizio, {r} ristoro, {p} polizia e carabinieri'});
 Object.assign(I18N.en,{poi_err:'Services: data server unreachable, retrying soon',poibtn_on:'3D services: on',poibtn_off:'3D services: off',poi_loading:'Services: loading…',poi_n:'Services loaded: {f} fuel, {e} charging, {s} service areas, {r} food, {p} police'});
