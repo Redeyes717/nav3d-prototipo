@@ -196,6 +196,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <label><span data-i18n="pos_l">Posizione</span><select id="mode" autocomplete="off"><option value="gps" data-i18n="gps_real">GPS reale</option><option value="sim" data-i18n="simulation">Simulazione</option></select></label>
     <div id="gpsst" style="font-size:12px;color:var(--mute)" data-k="gps_idle">GPS non ancora attivo</div>
     <button id="gpsbtn" data-i18n="use_pos">Usa la mia posizione</button>
+    <label><span>Chiave TomTom (traffico)</span><input id="ttkey" type="password" autocomplete="off" placeholder="chiave TomTom" style="width:100%"></label>
     <label><span>Chiave LocationIQ (percorsi e ricerca)</span><input id="liqkey" type="password" autocomplete="off" placeholder="pk.…" style="width:100%"></label>
     <label><span data-i18n="screen">Schermo</span><select id="frame" autocomplete="off"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label><span data-i18n="pitch_l">Inclinazione camera</span> <span class="val" data-for="pitch"></span><input id="pitch" type="range" autocomplete="off" min="40" max="80" value="66"></label>
@@ -343,6 +344,7 @@ const THEMES={ // tema 2: un solo tema neon (nero profondo, bordi ciano). Percor
 let themeMode='night', C=THEMES.night;
 function autoTheme(){return 'night'} // tema unico: niente giorno/notte
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
+const EMBED=false; // il tema 2 non ha la modalità incorporata nell'app
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="../monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
@@ -1141,15 +1143,19 @@ async function getRoute(from,to){
   }
   const url=`https://router.project-osrm.org/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`;
   try{
-    const r=await fetch(url); const j=await r.json(); const rt=j.routes[0];
+    const r=await fetch(url); const j=await r.json(); return osrmToRoute(j.routes[0]);
+  }catch(e){
+    msg(t('m_route_fail'),3000);
+    return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:t('test_route')},{at:hav(from,to),type:'arrive',mod:'',name:t('destination')}],ms:13.9};
+  }
+}
+function osrmToRoute(rt){ // percorso OSRM (routes[0], geometries=geojson, steps=true) → formato interno
+  {
     let acc=0; const st=[];
     for(const leg of rt.legs)for(const s of leg.steps){st.push({at:acc,type:s.maneuver.type,mod:s.maneuver.modifier||'',name:s.name||s.ref||''});acc+=s.distance}
     const xs=[]; for(const leg of rt.legs)for(const s of leg.steps)for(const x of (s.intersections||[])) xs.push(x);
     const tun=[]; for(let i=0;i<xs.length;i++) if((xs[i].classes||[]).includes('tunnel')) tun.push([xs[i].location,(xs[i+1]||xs[i]).location]); // tratti in galleria
     return {coords:rt.geometry.coordinates,steps:st,ms:rt.distance/Math.max(1,rt.duration),tun};
-  }catch(e){
-    msg(t('m_route_fail'),3000);
-    return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:t('test_route')},{at:hav(from,to),type:'arrive',mod:'',name:t('destination')}],ms:13.9};
   }
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
@@ -1231,7 +1237,7 @@ function tunnelCheck(){
   if(explore) on=false;
   if(on!==inTunnel){inTunnel=on; $('tunnelov').classList.toggle('on',on)}
 }
-function setRoute(r){ voiceReset();
+function setRoute(r){ voiceReset(); TRAF=[]; trafAt=0;
   saveCam(); inMan=false; manEnd=0; // registra la camera di guida scelta prima della partenza
   route=r.coords; steps=r.steps; avgMs=r.ms; cum=[0];
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
@@ -1273,7 +1279,7 @@ function hud(){
     const tx=maneuverText(nx.type,nx.type==='arrive'?'':nx.mod);
     $('tname').textContent=nx.name?`${tx} · ${nx.name}`:tx;}
   $('tdist').textContent=arrived?t('arrived'):fmtD(nx.at-d);
-  voiceTick(nx);
+  voiceTick(nx); trafficTick();
   const remM=Math.max(0,total-d), sec=remM/avgMs*(trafOn?trafFactor:1), eta=new Date(Date.now()+sec*1000); // tempo corretto con il traffico stimato
   $('rem').textContent=Math.ceil(sec/60);
   $('km').textContent=nf1.format(remM/1000);
@@ -1398,6 +1404,22 @@ function updateCams(){
   else al.hidden=true;
 }
 
+// ---------- traffico sul percorso (TomTom): rapporto velocità attuale / a flusso libero → verde ≥0,75, arancio chiaro 0,4–0,75, rosso <0,4 ----------
+let TT=(()=>{try{return localStorage.getItem('nav3d2-tt')||''}catch(e){return ''}})(); // chiave salvata solo su questo dispositivo
+let TRAF=[], trafAt=0, trafBusy=false, trafDrawAt=0;
+const trafColor=lv=>lv>=2?'#e8333c':lv===1?'#ffb347':'#2fbf5b';
+function drawTraffic(){ const src=map.getSource('route-traf'); if(!src) return; const F=[];
+  if(route) for(const s of TRAF){ const a=Math.max(s.a,d), b=Math.min(s.b,total); if(b-a<5) continue; const pts=[]; for(let x=a;x<b;x+=15) pts.push(ptAt(x)); pts.push(ptAt(b));
+    F.push({type:'Feature',properties:{c:trafColor(s.lv)},geometry:{type:'LineString',coordinates:pts}}) }
+  src.setData({type:'FeatureCollection',features:F}) }
+async function fetchTraffic(){ // solo con un percorso: campioni ogni 1 km per i prossimi 15 km, aggiornati ogni 4 minuti
+  if(!TT||!route||EMBED||trafBusy) return; trafBusy=true; trafAt=performance.now(); const out=[];
+  try{ for(let x=d+300;x<Math.min(total,d+15000);x+=1000){ const q=ptAt(x);
+      try{const r=await fetch(`https://api.tomtom.com/traffic/services/4/flowSegmentData/relative0/10/json?point=${q[1].toFixed(5)},${q[0].toFixed(5)}&unit=KMPH&key=${TT}`);
+        if(r.status===429||r.status===403) break; if(!r.ok) continue; const f=(await r.json()).flowSegmentData; if(!f||!f.freeFlowSpeed) continue;
+        const k=f.currentSpeed/f.freeFlowSpeed; out.push({a:x-500,b:x+500,lv:k>=.75?0:k>=.4?1:2})}catch(e){} }
+    if(out.length) TRAF=out; drawTraffic() } finally { trafBusy=false } }
+function trafficTick(){ const now=performance.now(); if(TT&&route&&!EMBED&&now-trafAt>240000) fetchTraffic(); if(now-trafDrawAt>3000){trafDrawAt=now; if(TRAF.length||map.getSource('route-traf')) drawTraffic()} }
 // ---------- istruzioni vocali: completa (svolte + avvisi), solo avvisi, muta; un pulsante a rotazione ----------
 const VOICE={
   it:{in:'Tra {d}, {m}',now:'{m}',cont:'Prosegui per {d}',arr:'Sei arrivato a destinazione',arrIn:'Tra {d}, arriverai a destinazione',cam:'Autovelox tra {d}',camv:'Autovelox tra {d}, limite {v}',on:', su {n}',m:'metri',km:'chilometri',full:'Voce: completa',alerts:'Voce: solo avvisi',mute:'Voce: muta'},
@@ -2632,6 +2654,8 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   map.addLayer({id:'route-core',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.route,'line-width':rw(4,28)}},map.getLayer('rb0')?'rb0':undefined);
   map.addLayer({id:'route-center',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.routeC,'line-width':rw(1,6,.5),'line-opacity':.8}},map.getLayer('rb0')?'rb0':undefined);
   const empty={type:'FeatureCollection',features:[]};
+  map.addSource('route-traf',{type:'geojson',data:empty}); // traffico sul percorso: verde / arancio chiaro / rosso
+  map.addLayer({id:'route-traf',type:'line',source:'route-traf',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-width':rw(4,28)}},'route-center');
   map.addSource('man',{type:'geojson',data:empty}); map.addSource('man-sh',{type:'geojson',data:empty});
   const bR=map.getLayer('rb0')?'rb0':undefined;
   map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',layout:{visibility:'none'},paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
@@ -2836,6 +2860,7 @@ function setFov(v){ // la mappa limita l'angolo a 60°: oltre lo impostiamo dire
   map.triggerRepaint();
 }
 $('fov').oninput=e=>{const v=+e.target.value;$('fovv').textContent=v+'°';try{setFov(v)}catch(err){};if(!inMan)saveCam()}; // campo visivo verticale della camera: più largo = prospettiva più accentuata
+if($('ttkey')){$('ttkey').value=TT;$('ttkey').onchange=e=>{TT=e.target.value.trim();try{TT?localStorage.setItem('nav3d2-tt',TT):localStorage.removeItem('nav3d2-tt')}catch(x){};trafAt=0;if(!TT){TRAF=[];drawTraffic()};msg(TT?'Chiave TomTom salvata su questo dispositivo':'Chiave TomTom rimossa',2000)}}
 if($('liqkey')){$('liqkey').value=LIQ;$('liqkey').onchange=e=>{LIQ=e.target.value.trim();try{LIQ?localStorage.setItem('nav3d2-liq',LIQ):localStorage.removeItem('nav3d2-liq')}catch(x){};msg(LIQ?'Chiave LocationIQ salvata su questo dispositivo':'Chiave LocationIQ rimossa',2000)}}
 $('pitch').oninput=e=>{pitch=+e.target.value;if(!inMan)saveCam()};
 $('zoom').oninput=e=>{zoom=+e.target.value;if(!inMan&&e.isTrusted)saveCam()};
