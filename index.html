@@ -2550,7 +2550,9 @@ function placeStreet(st){ // nome della via nella fila in basso, tra orari e pul
   if(half*2>=170){e.style.maxWidth=Math.min(560,half*2)+'px'; e.style.bottom=(sb+Math.max(0,(statsH-e.offsetHeight)/2))+'px'}
   else{e.style.maxWidth=''; e.style.bottom=(sb+statsH+10)+'px'}
 }
+let embedArrow=.8; // nell'app nativa: freccia all'80% dell'altezza dello schermo (l'HUD dell'app sta negli angoli)
 function arrowY_(){ // quota fissa della freccia: distanza costante dal bordo inferiore
+  if(EMBED){const H=$('stage').getBoundingClientRect().height; return H*embedArrow}
   const st=$('stage').getBoundingClientRect(), H=st.height; placeStreet(st);
   const sr=$('stats').getBoundingClientRect(), sEl=$('street');
   let top=sr.height?sr.top:st.bottom; if(sEl&&!sEl.hidden) top=Math.min(top,sEl.getBoundingClientRect().top); // la freccia sta sopra la fila in basso (e sopra il nome della via)
@@ -2615,6 +2617,7 @@ window.nav3d={ ready:false,
   setTheme(m){ setTheme(m==='night'||m==='day'?m:'auto'); return true }, // 'day' | 'night' | 'auto'
   setCamera(o){ // {pitch: 40–80, zoom: 15–21.5}
     for(const k of ['pitch','zoom']) if(o&&o[k]!=null){const el=$(k); el.value=o[k]; el.dispatchEvent(new Event('input'))} saveCam(); return true },
+  setArrow(f){ embedArrow=Math.max(.5,Math.min(.92,+f||.8)); ARY.t=-1e9; return true }, // posizione verticale della freccia, 0,5 = centro, 0,92 = quasi in fondo
   state(){ return {d,total,arrived,onRoute,mode,veh} }
 };
 map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)trafDirty=true;if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||e.sourceId==='dem-terrain')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
