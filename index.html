@@ -1419,7 +1419,7 @@ let TT=(()=>{try{return localStorage.getItem('nav3d-tt')||''}catch(e){return ''}
 let TRAF=[], trafAt=0, trafBusy=false, trafDrawAt=0;
 const trafColor=lv=>lv>=2?'#e8333c':lv===1?'#ffb347':'#2fbf5b';
 function drawTraffic(){ const src=map.getSource('route-traf'); if(!src) return; const F=[];
-  if(route) for(const s of TRAF){ const a=Math.max(s.a,d), b=Math.min(s.b,total); if(b-a<5) continue; const pts=[]; for(let x=a;x<b;x+=15) pts.push(ptAt(x)); pts.push(ptAt(b));
+  if(route) for(const s of TRAF){ if(s.lv<1) continue; /* traffico scorrevole: nessun colore, resta il blu del percorso */ const a=Math.max(s.a,d), b=Math.min(s.b,total); if(b-a<5) continue; const pts=[]; for(let x=a;x<b;x+=15) pts.push(ptAt(x)); pts.push(ptAt(b));
     F.push({type:'Feature',properties:{c:trafColor(s.lv)},geometry:{type:'LineString',coordinates:pts}}) }
   src.setData({type:'FeatureCollection',features:F}) }
 async function fetchTraffic(){ // solo con un percorso: campioni ogni 1 km per i prossimi 15 km, aggiornati ogni 4 minuti
