@@ -142,6 +142,8 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 #hint{display:none!important;position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* modalità incorporata nell'app nativa (?embed=1): solo mappa 3D e freccia, l'interfaccia la disegna l'app */
+body.embed #stage > :not(#sky):not(#map):not(#arrow):not(#vignette):not(#tunnelov){display:none!important}
 </style>
 </head>
 <body>
@@ -347,6 +349,9 @@ const THEMES={
 let themeMode='auto', C=THEMES[autoTheme()];
 function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
+const EMBED=new URLSearchParams(location.search).has('embed'); // dentro l'app nativa: niente interfaccia, GPS e percorso arrivano dall'app
+if(EMBED) document.body.classList.add('embed');
+const toApp=o=>{try{window.webkit.messageHandlers.nav3d.postMessage(o)}catch(e){} try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))}catch(e){}};
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
@@ -1140,15 +1145,19 @@ const lerpAng=(a,b,t)=>{let df=((b-a+540)%360)-180;return (a+df*t+360)%360};
 async function getRoute(from,to){
   const url=`https://router.project-osrm.org/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`;
   try{
-    const r=await fetch(url); const j=await r.json(); const rt=j.routes[0];
+    const r=await fetch(url); const j=await r.json(); return osrmToRoute(j.routes[0]);
+  }catch(e){
+    msg(t('m_route_fail'),3000);
+    return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:t('test_route')},{at:hav(from,to),type:'arrive',mod:'',name:t('destination')}],ms:13.9};
+  }
+}
+function osrmToRoute(rt){ // percorso OSRM (routes[0], geometries=geojson, steps=true) → formato interno
+  {
     let acc=0; const st=[];
     for(const leg of rt.legs)for(const s of leg.steps){st.push({at:acc,type:s.maneuver.type,mod:s.maneuver.modifier||'',name:s.name||s.ref||''});acc+=s.distance}
     const xs=[]; for(const leg of rt.legs)for(const s of leg.steps)for(const x of (s.intersections||[])) xs.push(x);
     const tun=[]; for(let i=0;i<xs.length;i++) if((xs[i].classes||[]).includes('tunnel')) tun.push([xs[i].location,(xs[i+1]||xs[i]).location]); // tratti in galleria
     return {coords:rt.geometry.coordinates,steps:st,ms:rt.distance/Math.max(1,rt.duration),tun};
-  }catch(e){
-    msg(t('m_route_fail'),3000);
-    return {coords:[from,to],steps:[{at:0,type:'depart',mod:'straight',name:t('test_route')},{at:hav(from,to),type:'arrive',mod:'',name:t('destination')}],ms:13.9};
   }
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
@@ -1309,7 +1318,7 @@ function onFix(pos){
   if(mode==='gps'&&route&&!arrived){
     const m=matchRoute(p); firstMatch=false;
     if(m.off<Math.max(35,gps.acc)){onRoute=true;offCount=0;dTarget=Math.max(dTarget,m.at);if(total-m.at<20)arrived=true}
-    else if(++offCount>=3&&Date.now()-lastReroute>10000){ // fuori percorso: ricalcolo
+    else if(!EMBED&&++offCount>=3&&Date.now()-lastReroute>10000){ // nell'app il ricalcolo lo fa l'app // fuori percorso: ricalcolo
       onRoute=false;lastReroute=Date.now();msg(t('m_reroute'),1500);
       getRoute(p,dest).then(r=>{setRoute(r);dTarget=0});
     }
@@ -2581,11 +2590,33 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   setMode('sim');
   addTrafficLayer();
   requestAnimationFrame(frame);
+  if(EMBED){ modeChosen=true; setMode('gps'); window.nav3d.ready=true; toApp({type:'ready'}); return }
   startGps();
   const demo=await getRoute(START,DEMO_END);
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
 });
 map.on('render',placeArrow);
+// ---------- interfaccia per l'app nativa (WKWebView): l'app chiama window.nav3d.* con evaluateJavaScript ----------
+window.nav3d={ ready:false,
+  setRoute(r){ // r = {osrm: routes[0] di OSRM} oppure {coords:[[lon,lat],…], steps:[{at,type,mod,name}], ms, tun}
+    const rr=r&&r.osrm?osrmToRoute(r.osrm):r; if(!rr||!rr.coords||rr.coords.length<2) return false;
+    modeChosen=true; if(mode!=='gps') setMode('gps'); explore=false; arrived=false;
+    setRoute(rr); dTarget=0; firstMatch=true; onRoute=true; offCount=0;
+    map.getSource('dest')&&map.getSource('dest').setData({type:'Feature',geometry:{type:'Point',coordinates:rr.coords[rr.coords.length-1]}});
+    return true },
+  clearRoute(){ clearRoute(); return true },
+  setPosition(p){ // {lon, lat, heading (gradi, opzionale), speed (m/s), accuracy (m)}
+    modeChosen=true; if(mode!=='gps') setMode('gps');
+    onFix({coords:{longitude:+p.lon,latitude:+p.lat,accuracy:p.accuracy??10,speed:p.speed??0,heading:p.heading??null},timestamp:p.t||Date.now()}); return true },
+  setProgress(m,speed){ // simulazione dell'app: distanza percorsa lungo il percorso, in metri
+    if(!route) return false; modeChosen=true; if(mode!=='gps') setMode('gps');
+    const q=ptAt(Math.max(0,Math.min(total,+m))); gps={p:q,acc:5,speed:speed||0,t:Date.now()}; if(!smPos) smPos=q;
+    dTarget=Math.max(0,Math.min(total,+m)); onRoute=true; if(total-dTarget<20) arrived=true; return true },
+  setTheme(m){ setTheme(m==='night'||m==='day'?m:'auto'); return true }, // 'day' | 'night' | 'auto'
+  setCamera(o){ // {pitch: 40–80, zoom: 15–21.5}
+    for(const k of ['pitch','zoom']) if(o&&o[k]!=null){const el=$(k); el.value=o[k]; el.dispatchEvent(new Event('input'))} saveCam(); return true },
+  state(){ return {d,total,arrived,onRoute,mode,veh} }
+};
 map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)trafDirty=true;if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||e.sourceId==='dem-terrain')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
 // ---------- ricerca indirizzo con risultati mentre si digita (Photon, dati OpenStreetMap) ----------
