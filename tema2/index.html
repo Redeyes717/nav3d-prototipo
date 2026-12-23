@@ -196,6 +196,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
     <label><span data-i18n="pos_l">Posizione</span><select id="mode" autocomplete="off"><option value="gps" data-i18n="gps_real">GPS reale</option><option value="sim" data-i18n="simulation">Simulazione</option></select></label>
     <div id="gpsst" style="font-size:12px;color:var(--mute)" data-k="gps_idle">GPS non ancora attivo</div>
     <button id="gpsbtn" data-i18n="use_pos">Usa la mia posizione</button>
+    <label><span>Chiave LocationIQ (percorsi e ricerca)</span><input id="liqkey" type="password" autocomplete="off" placeholder="pk.…" style="width:100%"></label>
     <label><span data-i18n="screen">Schermo</span><select id="frame" autocomplete="off"><option value="" data-i18n="phone">Telefono / intero</option><option value="carplay">CarPlay 800×480</option><option value="aa">Android Auto 1024×600</option></select></label>
     <label><span data-i18n="pitch_l">Inclinazione camera</span> <span class="val" data-for="pitch"></span><input id="pitch" type="range" autocomplete="off" min="40" max="80" value="66"></label>
     <label><span data-i18n="fov_l">Angolo di vista</span> <span id="fovv">42°</span><input id="fov" type="range" autocomplete="off" min="37" max="75" step="1" value="42"></label>
@@ -1132,7 +1133,12 @@ function ptAt(dd){dd=Math.max(0,Math.min(total,dd));const i=idxAt(dd),a=route[i]
 const lerpAng=(a,b,t)=>{let df=((b-a+540)%360)-180;return (a+df*t+360)%360};
 
 // ---------- percorso ----------
+let LIQ=(()=>{try{return localStorage.getItem('nav3d2-liq')||''}catch(e){return ''}})(); // chiave LocationIQ: salvata solo su questo dispositivo, mai nel codice pubblico
 async function getRoute(from,to){
+  if(LIQ){ // 1° servizio: LocationIQ (server europeo, risposta compatibile OSRM)
+    try{const r=await fetch(`https://eu1.locationiq.com/v1/directions/driving/${from[0]},${from[1]};${to[0]},${to[1]}?key=${LIQ}&steps=true&overview=full&geometries=geojson&alternatives=false`);
+      if(r.ok){const j=await r.json(); if(j.routes&&j.routes[0]) return osrmToRoute(j.routes[0])}}catch(e){}
+  }
   const url=`https://router.project-osrm.org/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&steps=true`;
   try{
     const r=await fetch(url); const j=await r.json(); const rt=j.routes[0];
@@ -2682,6 +2688,7 @@ function saveRecent(p,l1,l2){
   return r;
 }
 async function nameFor(p){ // nome del luogo per una destinazione scelta toccando la mappa
+  if(LIQ) try{const r=await fetch(`https://eu1.locationiq.com/v1/reverse?key=${LIQ}&lat=${p[1].toFixed(6)}&lon=${p[0].toFixed(6)}&format=json&accept-language=${lang}`);if(r.ok){const x=await r.json(),A=x.address||{};const a=A.road?(A.road+(A.house_number?' '+A.house_number:'')):(x.name||'');const b=A.city||A.town||A.village||'';if(a||b)return[a||b,a?b:'']}}catch(e){}
   try{const r=await fetch(`https://photon.komoot.io/reverse?lat=${p[1].toFixed(6)}&lon=${p[0].toFixed(6)}&limit=1`);const j=await r.json();const f=(j.features||[])[0];if(f){const[a,b]=sLabel(f.properties);return[a,b]}}catch(e){}
   return [p[1].toFixed(5)+', '+p[0].toFixed(5),''];
 }
@@ -2716,7 +2723,11 @@ async function runSearch(q){
   const url=`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lang=${pl}&lat=${ref[1].toFixed(5)}&lon=${ref[0].toFixed(5)}&zoom=12&location_bias_scale=0.1&limit=15`;
   try{
     let feats=null;
-    try{ // 1° servizio: Photon (veloce, pensato per la ricerca mentre scrivi)
+    if(LIQ){ try{ // con la chiave: LocationIQ (solo Italia)
+      const r=await fetch(`https://eu1.locationiq.com/v1/autocomplete?key=${LIQ}&q=${encodeURIComponent(q)}&countrycodes=it&limit=10&accept-language=${lang}&normalizecity=1&viewbox=${(ref[0]-.6).toFixed(4)},${(ref[1]+.45).toFixed(4)},${(ref[0]+.6).toFixed(4)},${(ref[1]-.45).toFixed(4)}`,{signal:sAbort.signal});
+      if(r.ok){const j=await r.json(); feats=(Array.isArray(j)?j:[]).map(x=>{const A=x.address||{};return{p:[+x.lon,+x.lat],P:{name:A.name||x.display_place||'',street:A.road||'',housenumber:A.house_number||'',postcode:A.postcode||'',city:A.city||A.town||A.village||'',state:A.state||'',country:A.country||''}}})}
+    }catch(e){ if(sAbort.signal.aborted) throw e } }
+    if(!feats||!feats.length) try{ // Photon (veloce, pensato per la ricerca mentre scrivi)
       const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),4500); sAbort.signal.addEventListener('abort',()=>ctl.abort());
       let r=await fetch(url,{signal:ctl.signal});
       if(!r.ok&&pl!=='default') r=await fetch(url.replace('lang='+pl,'lang=default'),{signal:ctl.signal}); // riprova senza lingua
@@ -2735,6 +2746,7 @@ async function runSearch(q){
     sItems.sort((a,b)=>{const na=a.m<30000,nb=b.m<30000;return na!==nb?(na?-1:1):na?a.m-b.m:a.i-b.i}); sItems=sItems.slice(0,8);
     sSel=sItems.length?0:-1; renderRes();
     if(!sItems.length) $('sres').innerHTML=`<li class="note">${esc(t('search_none'))}</li>`;
+    if(LIQ) $('sres').insertAdjacentHTML('beforeend','<li class="note" style="text-align:right;font-size:11px"><a href="https://locationiq.com" target="_blank" rel="noopener">Search by LocationIQ.com</a></li>'); // attribuzione obbligatoria
   }catch(e){if(e.name!=='AbortError')$('sres').innerHTML=`<li class="note">${esc(t('search_err'))}</li>`}
 }
 function pickResult(i){
@@ -2824,6 +2836,7 @@ function setFov(v){ // la mappa limita l'angolo a 60°: oltre lo impostiamo dire
   map.triggerRepaint();
 }
 $('fov').oninput=e=>{const v=+e.target.value;$('fovv').textContent=v+'°';try{setFov(v)}catch(err){};if(!inMan)saveCam()}; // campo visivo verticale della camera: più largo = prospettiva più accentuata
+if($('liqkey')){$('liqkey').value=LIQ;$('liqkey').onchange=e=>{LIQ=e.target.value.trim();try{LIQ?localStorage.setItem('nav3d2-liq',LIQ):localStorage.removeItem('nav3d2-liq')}catch(x){};msg(LIQ?'Chiave LocationIQ salvata su questo dispositivo':'Chiave LocationIQ rimossa',2000)}}
 $('pitch').oninput=e=>{pitch=+e.target.value;if(!inMan)saveCam()};
 $('zoom').oninput=e=>{zoom=+e.target.value;if(!inMan&&e.isTrusted)saveCam()};
 $('kmhset').oninput=e=>kmhSet=+e.target.value;
