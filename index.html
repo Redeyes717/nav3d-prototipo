@@ -2779,11 +2779,12 @@ window.nav3d={ ready:false,
     const q=ptAt(Math.max(0,Math.min(total,+m))); gps={p:q,acc:5,speed:speed||0,t:Date.now()}; if(!smPos) smPos=q;
     dTarget=Math.max(0,Math.min(total,+m)); onRoute=true; if(total-dTarget<20) arrived=true; return true },
   setTheme(m){ setTheme(m==='night'||m==='day'?m:'auto'); return true }, // 'day' | 'night' | 'auto'
-  setCamera(o){ // {pitch: 40–80, zoom: 15–21.5}
-    for(const k of ['pitch','zoom']) if(o&&o[k]!=null){const el=$(k); el.value=o[k]; el.dispatchEvent(new Event('input'))} saveCam(); return true },
+  setCamera(o){ // {pitch: 40–80, zoom: 15–21.5, fov: 37–75 gradi}
+    for(const k of ['pitch','zoom','fov']) if(o&&o[k]!=null){const el=$(k); el.value=o[k]; el.dispatchEvent(new Event('input'))} saveCam(); return true },
   setArrow(f){ embedArrow=Math.max(.5,Math.min(.92,+f||.8)); ARY.t=-1e9; return true }, // posizione verticale della freccia, 0,5 = centro, 0,92 = quasi in fondo
   setTraffic(list){ // dall'app: [{from:metri, to:metri, level:0 verde | 1 arancio chiaro | 2 rosso}] lungo il percorso attuale
     TRAF=(Array.isArray(list)?list:[]).map(s=>({a:+s.from,b:+s.to,lv:Math.max(0,Math.min(2,+s.level||0))})).filter(s=>s.b>s.a); drawTraffic(); return true },
+  camera(){ return {pitch:+$('pitch').value,zoom:+$('zoom').value,fov:+$('fov').value,arrow:embedArrow} }, // valori camera attuali della pagina
   state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
