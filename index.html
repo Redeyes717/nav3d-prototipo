@@ -1192,7 +1192,7 @@ function buildArrows(){
   const fc={type:'FeatureCollection',features:feats};
   for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(fc);
 }
-function applyArrows(){for(const id of ['man-3d','man-sh-fill','man-sh-soft','man-glow','man-glow-wide'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
+function applyArrows(){for(const id of ['man-3d','man-glow','man-glow-wide'])try{map.setLayoutProperty(id,'visibility',arrowsOn?'visible':'none')}catch(e){}}
 function manFactor(){ // 0 = camera scelta dall'utente, 1 = vista ravvicinata dall'alto sulla svolta
   let f=0; for(const at of mans){const k=at-d; if(k<-MAN_AFTER||k>MAN_BEFORE) continue;
     f=Math.max(f,k>MAN_FULL?(MAN_BEFORE-k)/(MAN_BEFORE-MAN_FULL):1)}
@@ -2662,8 +2662,8 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   map.addLayer({id:'route-traf',type:'line',source:'route-traf',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-width':rw(4,28)}},'route-center');
   map.addSource('man',{type:'geojson',data:empty}); map.addSource('man-sh',{type:'geojson',data:empty});
   const bR=map.getLayer('rb0')?'rb0':undefined;
-  map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
-  map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
+  map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',layout:{visibility:'none'} /* ombra spostata: sembrava una seconda freccia, tolta */,paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
+  map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',layout:{visibility:'none'},paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
   // alone luminoso pulsante attorno alle frecce di svolta (sotto la freccia, sopra la strada)
   map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
   // alone sopra la freccia, così resta visibile anche di giorno e sopra la linea del percorso
