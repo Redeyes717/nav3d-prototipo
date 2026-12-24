@@ -402,7 +402,14 @@ function thinRoadLabels(st){
   }
 }
 function nightify(){
-  const st=map.getStyle(); const hasExt=st.layers.some(l=>l.type==='fill-extrusion');
+  let st=map.getStyle(); const hasExt=st.layers.some(l=>l.type==='fill-extrusion');
+  try{ // fiumi: sotto i poligoni d'acqua una linea larga come il fiume, così i tratti dove OpenStreetMap ha solo la linea centrale non restano spezzati
+    if(!map.getLayer('waterway-gapfill')&&st.sources.openmaptiles){ const firstW=st.layers.find(l=>l.type==='fill'&&(l['source-layer']==='water'||/^water/.test(l.id)));
+      map.addLayer({id:'waterway-gapfill',type:'line',source:'openmaptiles','source-layer':'waterway',minzoom:11,filter:['all',['==',['get','class'],'river'],['!=',['get','brunnel'],'tunnel']],
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':C.water,'line-width':['interpolate',['exponential',2],['zoom'],11,1,14,4,16,14,18,56,20,224]}},firstW?firstW.id:undefined) }
+    else if(map.getLayer('waterway-gapfill')) map.setPaintProperty('waterway-gapfill','line-color',C.water);
+  }catch(e){}
+  st=map.getStyle();
   recolor(); thinRoadLabels(st); setupWater(st);
   if(!hasExt && st.sources.openmaptiles){
     map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,paint:{}});
