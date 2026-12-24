@@ -143,7 +143,9 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* modalità incorporata nell'app nativa (?embed=1): solo mappa 3D e freccia, l'interfaccia la disegna l'app */
-body.embed #stage > :not(#sky):not(#map):not(#arrow):not(#vignette):not(#tunnelov){display:none!important}
+body.embed #stage > :not(#sky):not(#map):not(#arrow):not(#vignette):not(#tunnelov):not(#street){display:none!important}
+body.embed #street{bottom:auto;transition:none;max-width:min(80vw,560px)} body.embed.car #street{font-size:18px;padding:4px 18px 5px;border-width:2px}
+body.embed.nostreet #street{display:none!important}
 </style>
 </head>
 <body>
@@ -355,6 +357,7 @@ const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → z
 const EMBED=new URLSearchParams(location.search).has('embed');
 const CAR=EMBED&&new URLSearchParams(location.search).has('car'); // schermo CarPlay: versione alleggerita (rilievo sì, edifici e alberi solo vicino alla freccia, 30 FPS) // dentro l'app nativa: niente interfaccia, GPS e percorso arrivano dall'app
 if(EMBED) document.body.classList.add('embed');
+if(EMBED&&new URLSearchParams(location.search).has('car')) document.body.classList.add('car');
 const toApp=o=>{try{window.webkit.messageHandlers.nav3d.postMessage(o)}catch(e){} try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))}catch(e){}};
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
@@ -2647,9 +2650,9 @@ function placeStreet(st){ // nome della via nella fila in basso, tra orari e pul
   if(half*2>=170){e.style.maxWidth=Math.min(560,half*2)+'px'; e.style.bottom=(sb+Math.max(0,(statsH-e.offsetHeight)/2))+'px'}
   else{e.style.maxWidth=''; e.style.bottom=(sb+statsH+10)+'px'}
 }
-let embedArrow=.8; // nell'app nativa: freccia all'80% dell'altezza dello schermo (l'HUD dell'app sta negli angoli)
+let embedArrow=.8, streetGap=68; // riquadro della via: tanti px sotto il centro del cursore // nell'app nativa: freccia all'80% dell'altezza dello schermo (l'HUD dell'app sta negli angoli)
 function arrowY_(){ // quota fissa della freccia: distanza costante dal bordo inferiore
-  if(EMBED){const H=$('stage').getBoundingClientRect().height; return H*embedArrow}
+  if(EMBED){const H=$('stage').getBoundingClientRect().height, y=H*embedArrow, e=$('street'); if(e&&!e.hidden) e.style.top=Math.round(Math.min(H-e.offsetHeight-8,y+streetGap))+'px'; return y} // riquadro della via sotto il cursore
   const st=$('stage').getBoundingClientRect(), H=st.height; placeStreet(st);
   const sr=$('stats').getBoundingClientRect(), sEl=$('street');
   let top=sr.height?sr.top:st.bottom; if(sEl&&!sEl.hidden) top=Math.min(top,sEl.getBoundingClientRect().top); // la freccia sta sopra la fila in basso (e sopra il nome della via)
@@ -2741,6 +2744,7 @@ window.nav3d={ ready:false,
     TRAF=(Array.isArray(list)?list:[]).map(s=>({a:+s.from,b:+s.to,lv:Math.max(0,Math.min(2,+s.level||0))})).filter(s=>s.b>s.a); drawTraffic(); return true },
   state(){ return {d,total,arrived,onRoute,mode,veh,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
+  setStreetBox(on){ document.body.classList.toggle('nostreet',!on); return true }, // riquadro della via attuale sotto il cursore (predefinito: visibile)
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
   setNetOk(ok){ PREF.ok=!!ok; if(ok) prefPump() }, // da NWPathMonitor: true con 4G/5G o Wi-Fi
