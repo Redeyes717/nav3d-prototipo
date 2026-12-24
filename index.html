@@ -353,7 +353,7 @@ let themeMode='auto', C=THEMES[autoTheme()];
 function autoTheme(){const h=new Date().getHours();return h>=7&&h<18?'day':'night'}
 const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → zona sud (demo)
 const EMBED=new URLSearchParams(location.search).has('embed');
-const CAR=EMBED&&new URLSearchParams(location.search).has('car'); // schermo CarPlay: versione alleggerita (rilievo sì, alberi no, frame limitati) // dentro l'app nativa: niente interfaccia, GPS e percorso arrivano dall'app
+const CAR=EMBED&&new URLSearchParams(location.search).has('car'); // schermo CarPlay: versione alleggerita (rilievo sì, edifici e alberi solo vicino alla freccia, 30 FPS) // dentro l'app nativa: niente interfaccia, GPS e percorso arrivano dall'app
 if(EMBED) document.body.classList.add('embed');
 const toApp=o=>{try{window.webkit.messageHandlers.nav3d.postMessage(o)}catch(e){} try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))}catch(e){}};
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
@@ -986,7 +986,7 @@ function* buildRounded_(){
   if(!detailAllowed()){clearDetail();return}
   if(detailOff){detailOff=false;setOvtLoading(true);applyRound();$('msg').hidden=true}
   if(!roundOn||!map.getSource('rb0')){if(map.getSource('trees'))buildTrees(veh,700);return}
-  let c=veh||map.getCenter().toArray(), BR=NAV_R*QUAL.f;
+  let c=veh||map.getCenter().toArray(), BR=NAV_R*QUAL.f*(CAR?(LITE?.4:.55):1); // CarPlay: edifici solo vicino alla freccia
   if(explore){ // esplorazione: edifici di tutta la porzione inquadrata (fino a ~3,5 km dal centro)
     const b=map.getBounds(), mc=map.getCenter(); c=[mc.lng,mc.lat];
     BR=Math.min(NAV_R,Math.max(300,...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(q=>hav(c,[q.lng,q.lat]))));
@@ -1108,7 +1108,7 @@ function* buildRounded_(){
   yield; map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
   if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
   // il resto in fotogrammi successivi, uno per volta: l'animazione non si blocca mai più di un attimo
-  stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,900))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):850));
+  stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,900))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):(CAR?(LITE?250:400):850)));
 }
 function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
 // tetti: tinte pastello molto tenui (marrone, grigio, beige, verde, terracotta, ardesia)
@@ -1720,7 +1720,7 @@ Object.assign(I18N.fr,{perfbtn_on:'Indicateur de performances : activé',perfbtn
 Object.assign(I18N.de,{perfbtn_on:'Leistungsanzeige: an',perfbtn_off:'Leistungsanzeige: aus',pitchbtn_on:'Satteldächer der Häuser: an',pitchbtn_off:'Satteldächer der Häuser: aus',trafbtn_on:'Typischer Verkehr (Schätzung): an',trafbtn_off:'Typischer Verkehr (Schätzung): aus',traffic_est:'Schätzung für {d} um {h} nach Straßentyp, Tag und Uhrzeit — keine Messdaten',recent_h:'Letzte Ziele',recent_none:'Keine letzten Ziele: Adresse suchen',shbtn_on:'Schatten: an',shbtn_off:'Schatten: aus',fov_l:'Blickwinkel',bld_zoom:'Näher heranzoomen (unter 200 m), um Gebäude und Details zu sehen',search_btn:'Adresse suchen',search_ph:'Adresse oder Ort suchen',search_none:'Keine Ergebnisse',search_err:'Suche nicht verfügbar, bitte erneut versuchen',close:'Schließen',dens_l:'Baumdichte',treesbtn_on:'Bäume: an',treesbtn_off:'Bäume: aus'});
 Object.assign(I18N.es,{perfbtn_on:'Indicador de rendimiento: activado',perfbtn_off:'Indicador de rendimiento: desactivado',pitchbtn_on:'Tejados inclinados de las casas: activados',pitchbtn_off:'Tejados inclinados de las casas: desactivados',trafbtn_on:'Tráfico habitual (estimación): activado',trafbtn_off:'Tráfico habitual (estimación): desactivado',traffic_est:'Estimación para {d} a las {h} según tipo de vía, día y hora — no son datos medidos',recent_h:'Destinos recientes',recent_none:'No hay destinos recientes: busca una dirección',shbtn_on:'Sombras: activadas',shbtn_off:'Sombras: desactivadas',fov_l:'Ángulo de visión',bld_zoom:'Acércate (por debajo de 200 m) para ver edificios y detalles',search_btn:'Buscar dirección',search_ph:'Busca una dirección o un lugar',search_none:'Sin resultados',search_err:'Búsqueda no disponible, inténtalo de nuevo',close:'Cerrar',dens_l:'Densidad de árboles',treesbtn_on:'Árboles: activados',treesbtn_off:'Árboles: desactivados'});
 Object.assign(I18N.pt,{perfbtn_on:'Indicador de desempenho: ativo',perfbtn_off:'Indicador de desempenho: desativado',pitchbtn_on:'Telhados inclinados das casas: ativados',pitchbtn_off:'Telhados inclinados das casas: desativados',trafbtn_on:'Trânsito habitual (estimativa): ativado',trafbtn_off:'Trânsito habitual (estimativa): desativado',traffic_est:'Estimativa para {d} às {h} pelo tipo de via, dia e hora — não são dados medidos',recent_h:'Destinos recentes',recent_none:'Sem destinos recentes: pesquise uma morada',shbtn_on:'Sombras: ativadas',shbtn_off:'Sombras: desativadas',fov_l:'Ângulo de visão',bld_zoom:'Aproxime-se (abaixo de 200 m) para ver edifícios e detalhes',search_btn:'Pesquisar morada',search_ph:'Pesquise uma morada ou um local',search_none:'Sem resultados',search_err:'Pesquisa indisponível, tente novamente',close:'Fechar',dens_l:'Densidade das árvores',treesbtn_on:'Árvores: ativadas',treesbtn_off:'Árvores: desativadas'});
-let treesOn=!CAR, treeDens=.4;
+let treesOn=true, treeDens=.4; // su CarPlay alberi sì, ma solo vicino alla freccia
 let LITE=false, carFps=CAR?30:0, capT=0; // LITE: carico minimo chiesto dall'app (calore)
 const TREE_MAX=2400, TREE_COL={day:{t:'#6b4a33',o1:'#6f9a4a',o2:'#86b35a',p:'#3f6b3a',p2:'#4d7d45'},night:{t:'#2a2230',o1:'#1d3a34',o2:'#24463d',p:'#152f2b',p2:'#1b3833'}};
 function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado in parchi e prati
@@ -2740,7 +2740,7 @@ window.nav3d={ ready:false,
   setTraffic(list){ // dall'app: [{from:metri, to:metri, level:0 verde | 1 arancio chiaro | 2 rosso}] lungo il percorso attuale
     TRAF=(Array.isArray(list)?list:[]).map(s=>({a:+s.from,b:+s.to,lv:Math.max(0,Math.min(2,+s.level||0))})).filter(s=>s.b>s.a); drawTraffic(); return true },
   state(){ return {d,total,arrived,onRoute,mode,veh,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
-  setLite(on){ LITE=!!on; treesOn=!CAR&&!LITE; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
+  setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
   setNetOk(ok){ PREF.ok=!!ok; if(ok) prefPump() }, // da NWPathMonitor: true con 4G/5G o Wi-Fi
