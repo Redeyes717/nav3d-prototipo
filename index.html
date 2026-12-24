@@ -862,7 +862,7 @@ function workRun(budget){ // esegue lavoro fino a "budget" ms
 }
 // qualità adattiva (delicata): interviene solo se gli FPS scendono sotto 12 per 2 s; riduce il raggio degli edifici a piccoli passi
 // (100% → 90% → 80% → 70% → 60%), le finestre si tolgono solo all'ultimo passo; risale quando si supera 16 FPS per 8 s
-const FPS_MIN=12, FPS_OK=16;
+const FPS_MIN=CAR?10:12, FPS_OK=CAR?14:16; // CarPlay: accetta fino a 10 FPS prima di ridurre la qualità
 const QUAL={lv:CAR?1:0,f:CAR?.9:1,win:true,ema:0,low:0,high:0};
 const QUAL_F=[1,.9,.8,.7,.6];
 function qualTick(frameMs,now){
