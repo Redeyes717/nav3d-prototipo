@@ -150,6 +150,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 body.embed #stage > :not(#sky):not(#map):not(#arrow):not(#vignette):not(#tunnelov):not(#street){display:none!important}
 body.embed #street{bottom:auto;transition:none;max-width:min(80vw,560px)} body.embed.car #street{font-size:18px;padding:4px 18px 5px;border-width:2px}
 body.embed.nostreet #street{display:none!important}
+body.embed .cam .cv{display:none} /* nell'app: solo l'icona rossa lampeggiante (il limite lo mostra l'app) */
 </style>
 </head>
 <body>
@@ -1428,6 +1429,22 @@ function camMatch(p){ // come matchRoute ma su tutto il percorso (calcolato una 
     if(off<best.off) best={off,at:cum[i]+t*(cum[i+1]-cum[i])}}
   return best;
 }
+function camZone(best){ const src=map.getSource&&map.getSource('cam-zone'); if(!src) return;
+  if(!best||!route||best.c.roff==null||best.c.roff>60||best.a>900){ if(CZ.on){CZ.on=false;src.setData({type:'FeatureCollection',features:[]})} return }
+  const at=best.c.rat, a=Math.max(d,at-120), b=Math.min(total,at+15); if(b-a<5) return;
+  if(CZ.key!==best.c.id+':'+Math.round(a/10)){ CZ.key=best.c.id+':'+Math.round(a/10); const pts=[]; for(let x=a;x<b;x+=8) pts.push(ptAt(x)); pts.push(ptAt(b));
+    src.setData({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:pts}}]}) }
+  CZ.on=true; CZ.blink=!CZ.blink; const close=best.a<400; // lampeggio: più rapido e più acceso da vicino
+  try{map.setPaintProperty('cam-zone','line-opacity',CZ.blink?(close?.95:.8):(close?.15:.35))}catch(e){} }
+const CZ={on:false,key:'',blink:false};
+function setAppCams(list){ // autovelox dal catalogo dell'app: si aggiungono a quelli della mappa, senza doppioni (entro 30 m)
+  if(!Array.isArray(list)) return 0; let n=0;
+  for(const q of list){ const lon=+q.lon, lat=+q.lat; if(!isFinite(lon)||!isFinite(lat)) continue; const p=[lon,lat];
+    let dup=null; for(const c of cams.values()) if(Math.abs(c.p[0]-lon)<.0005&&Math.abs(c.p[1]-lat)<.0004&&hav(c.p,p)<30){dup=c;break}
+    if(dup){ if(!dup.v&&q.maxspeed) dup.v=parseInt(q.maxspeed)||0; continue }
+    const id='app:'+(q.id!=null?q.id:lon.toFixed(5)+','+lat.toFixed(5)); if(cams.has(id)) continue;
+    cams.set(id,{id,p,v:parseInt(q.maxspeed)||0,dir:q.dir}); n++ }
+  try{updateCams()}catch(e){} return n }
 function updateCams(){
   if(!camsOn){for(const m of camMk.values())m.remove();camMk.clear();$('camalert').hidden=true;return}
   const ref=explore?map.getCenter().toArray():veh;
@@ -2729,6 +2746,8 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   const empty={type:'FeatureCollection',features:[]};
   map.addSource('route-traf',{type:'geojson',data:empty}); // traffico sul percorso: verde / arancio chiaro / rosso
   map.addLayer({id:'route-traf',type:'line',source:'route-traf',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-width':rw(4,28)}},'route-center');
+  map.addSource('cam-zone',{type:'geojson',data:{type:'FeatureCollection',features:[]}}); // tratto di percorso davanti all'autovelox, lampeggiante
+  map.addLayer({id:'cam-zone',type:'line',source:'cam-zone',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff2d3d','line-width':rw(5,34),'line-opacity':.85,'line-blur':1}},'route-center');
   map.addSource('man',{type:'geojson',data:empty}); map.addSource('man-sh',{type:'geojson',data:empty});
   const bR=map.getLayer('rb0')?'rb0':undefined;
   map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',layout:{visibility:'none'} /* ombra spostata: sembrava una seconda freccia, tolta */,paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
@@ -2797,6 +2816,7 @@ window.nav3d={ ready:false,
   state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
+  setSpeedCams(list){ return setAppCams(list) }, // [{id, lon, lat, maxspeed, dir}] autovelox dal catalogo dell'app (SpeedCams.world)
   setStreetBox(on){ document.body.classList.toggle('nostreet',!on); return true }, // riquadro della via attuale sotto il cursore (predefinito: visibile)
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
