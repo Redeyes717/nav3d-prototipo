@@ -417,7 +417,7 @@ function thinRoadLabels(st){
 }
 function nightify(){
   const st=map.getStyle(); const hasExt=st.layers.some(l=>l.type==='fill-extrusion');
-  recolor(); thinRoadLabels(st); setupWater(st);
+  recolor(); thinRoadLabels(st); if(!CAR) setupWater(st); // CarPlay: acque ferme, niente animazione (più leggero)
   if(!hasExt && st.sources.openmaptiles){
     map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,paint:{}});
     styleExt('b3d');
