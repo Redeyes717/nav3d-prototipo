@@ -303,11 +303,15 @@ function t(k,p){let s=(I18N[lang]&&I18N[lang][k])??I18N.en[k]??k;if(p)for(const 
 const cap=s=>s?s[0].toLocaleUpperCase(locale())+s.slice(1):s;
 // nome della via attuale: dal percorso se c'è, altrimenti dalla strada della mappa sotto la freccia
 let streetTxt=null, lastStreetQ=0;
-function setStreet(n){ if(!n){streetFromMap();return} const e=$('street'); if(n!==streetTxt){streetTxt=n;e.textContent=n} const hid=!!explore; if(e.hidden!==hid){e.hidden=hid;ARY.t=-1e9} }
+function shortRoad(n){ if(!n) return n; n=String(n).trim(); // nomi lunghi: SS/SP/SR + numero, o ref se c'è
+  const m=n.match(/^\s*(.*?)\s*\((\w{1,3}\s?\d+\w?)\)\s*$/); if(m&&m[1].length>26) n=m[2];
+  n=n.replace(/^Strada [Ss]tatale\s*(\d+\w*)/,'SS$1').replace(/^Strada [Pp]rovinciale\s*(\d+\w*)/,'SP$1').replace(/^Strada [Rr]egionale\s*(\d+\w*)/,'SR$1').replace(/^Strada [Ss]tatale\b/,'SS').replace(/^Strada [Pp]rovinciale\b/,'SP').replace(/^Strada [Rr]egionale\b/,'SR').replace(/^Autostrada\s+(A\d+)/,'$1');
+  if(n.length>30){ const r=n.match(/^((?:SS|SP|SR|A)\s?\d+\w*)\b/); if(r) n=r[1] } return n }
+function setStreet(n){ n=shortRoad(n); if(!n){streetFromMap();return} const e=$('street'); if(n!==streetTxt){streetTxt=n;e.textContent=n} const hid=!!explore; if(e.hidden!==hid){e.hidden=hid;ARY.t=-1e9} }
 function streetFromMap(){
   const now=performance.now(); if(now-lastStreetQ<1000) return; lastStreetQ=now;
   let n=''; try{const p=veh?map.project(veh):null; if(p){const fs=map.queryRenderedFeatures([[p.x-14,p.y-14],[p.x+14,p.y+14]]);
-    for(const f of fs){const P=f.properties||{}; if(f.sourceLayer==='transportation_name'||(f.sourceLayer==='transportation'&&(P['name:'+lang]||P.name))){n=P['name:'+lang]||P.name||P.ref||'';if(n)break}}}}catch(e){}
+    for(const f of fs){const P=f.properties||{}; if(f.sourceLayer==='transportation_name'||(f.sourceLayer==='transportation'&&(P['name:'+lang]||P.name))){n=shortRoad(P['name:'+lang]||P.name||P.ref||'');if(n)break}}}}catch(e){}
   const e=$('street'); if(n!==streetTxt){streetTxt=n;e.textContent=n} const hid=!n||!!explore; if(e.hidden!==hid){e.hidden=hid;ARY.t=-1e9}
 }
 function maneuverText(type,mod){
@@ -1171,7 +1175,7 @@ async function getRoute(from,to){
 function osrmToRoute(rt){ // percorso OSRM (routes[0], geometries=geojson, steps=true) → formato interno
   {
     let acc=0; const st=[];
-    for(const leg of rt.legs)for(const s of leg.steps){st.push({at:acc,type:s.maneuver.type,mod:s.maneuver.modifier||'',name:s.name||s.ref||''});acc+=s.distance}
+    for(const leg of rt.legs)for(const s of leg.steps){st.push({at:acc,type:s.maneuver.type,mod:s.maneuver.modifier||'',name:(s.ref&&(s.name||'').length>26)?String(s.ref).split(';')[0]:(s.name||s.ref||'')});acc+=s.distance}
     const xs=[]; for(const leg of rt.legs)for(const s of leg.steps)for(const x of (s.intersections||[])) xs.push(x);
     const tun=[]; for(let i=0;i<xs.length;i++) if((xs[i].classes||[]).includes('tunnel')) tun.push([xs[i].location,(xs[i+1]||xs[i]).location]); // tratti in galleria
     return {coords:rt.geometry.coordinates,steps:st,ms:rt.distance/Math.max(1,rt.duration),tun};
