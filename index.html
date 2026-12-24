@@ -2679,7 +2679,7 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   map.addLayer({id:'man-sh-soft',type:'line',source:'man-sh',layout:{visibility:'none'} /* ombra spostata: sembrava una seconda freccia, tolta */,paint:{'line-color':'#000','line-opacity':.35,'line-width':8,'line-blur':8,'line-translate':[5,9],'line-translate-anchor':'viewport'}},bR);
   map.addLayer({id:'man-sh-fill',type:'fill',source:'man-sh',layout:{visibility:'none'},paint:{'fill-color':'#000','fill-opacity':.45,'fill-translate':[5,9],'fill-translate-anchor':'viewport'}},bR);
   // alone luminoso pulsante attorno alle frecce di svolta (sotto la freccia, sopra la strada)
-  map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':1.6,'fill-extrusion-height':2.4,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
+  map.addLayer({id:'man-3d',type:'fill-extrusion',source:'man',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':0,'fill-extrusion-height':.6,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
   // alone sopra la freccia, così resta visibile anche di giorno e sopra la linea del percorso
   map.addLayer({id:'man-glow-wide',type:'line',source:'man-sh',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#2ec5ff','line-width':30,'line-blur':30,'line-opacity':.25}});
   map.addLayer({id:'man-glow',type:'line',source:'man-sh',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#e9fbff','line-width':8,'line-blur':8,'line-opacity':.4}});
