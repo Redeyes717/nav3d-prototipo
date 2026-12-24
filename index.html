@@ -61,6 +61,10 @@ html,body{margin:0;height:100%;background:#02040a;color:var(--ink);font:15px/1.4
 .kv b{font-size:22px;font-weight:800;white-space:nowrap}.kv span{font-size:12px;color:var(--mute)}
 .kv.eta b{color:var(--accent)}
 #speed{position:absolute;right:14px;top:max(12px,env(safe-area-inset-top));width:96px;height:96px;border-radius:50%!important;border:4px solid #4a78c2!important;display:grid;place-items:center;text-align:center;line-height:1;box-sizing:border-box}
+#slim{position:absolute;right:30px;top:calc(max(12px,env(safe-area-inset-top)) + 104px);width:64px;height:64px;border-radius:50%;background:#fff;border:7px solid #e0262d;box-sizing:border-box;display:grid;place-items:center;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+#slim b{font:800 24px/1 system-ui,-apple-system,sans-serif;color:#111;letter-spacing:-1px}
+#slim.over{animation:slimPulse 1s ease-in-out infinite}@keyframes slimPulse{50%{transform:scale(1.12);box-shadow:0 0 0 6px rgba(224,38,45,.35)}}
+#speed.over b{color:#ff3b3b}
 #speed b{font-size:34px;display:block}#speed span{font-size:12px;color:var(--mute)}
 .sp{flex:1}
 button,select{font:600 14px Futura,'Futura PT',Jost,system-ui,sans-serif;color:var(--ink);background:#1a2340;border:1px solid #2a3760;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
@@ -118,7 +122,7 @@ body.day #stage{background:#eceee8}
 #camalert.close{animation:alertb .7s ease-in-out infinite}
 @keyframes alertb{50%{box-shadow:0 0 0 3px #ff3b4e,0 10px 30px rgba(0,0,0,.45)}}
 .poi{pointer-events:none}.poi span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.45)}
-#searchbtn{position:absolute;right:34px;top:calc(max(12px,env(safe-area-inset-top)) + 108px);width:56px;height:56px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
+#searchbtn{position:absolute;right:34px;top:calc(max(12px,env(safe-area-inset-top)) + 180px);width:56px;height:56px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
 @media(max-width:600px){#searchbtn{top:max(12px,env(safe-area-inset-top))}}
 #search{position:absolute;left:50%;transform:translateX(-50%);top:max(12px,env(safe-area-inset-top));width:min(560px,calc(100% - 24px));padding:8px;z-index:5;display:flex;flex-direction:column;max-height:calc(100% - 24px)}
 #search .srow{display:flex;align-items:center;gap:8px;padding:0 4px 0 10px;color:var(--mute)}
@@ -140,7 +144,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 #panel label .val{color:var(--ink);font-weight:700;margin-left:6px}
 #msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px;max-width:80%;text-align:center}
 #hint{display:none!important;position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
-@media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}}
+@media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}#slim{top:calc(max(12px,env(safe-area-inset-top)) + 66px);right:14px;width:52px;height:52px;border-width:6px}#slim b{font-size:19px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* modalità incorporata nell'app nativa (?embed=1): solo mappa 3D e freccia, l'interfaccia la disegna l'app */
 body.embed #stage > :not(#sky):not(#map):not(#arrow):not(#vignette):not(#tunnelov):not(#street){display:none!important}
@@ -178,6 +182,7 @@ body.embed.nostreet #street{display:none!important}
   <div id="street" hidden></div>
   <div id="perf" hidden></div>
   <div id="speed" class="card"><div><b id="kmh">0</b><span>km/h</span></div></div>
+  <div id="slim" hidden><b id="slimv">50</b></div>
   <button id="searchbtn" class="card" data-i18n-aria="search_btn"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   <div id="search" class="card" hidden role="dialog">
     <div class="srow"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
@@ -1268,7 +1273,7 @@ function tunnelCheck(){
   if(explore) on=false;
   if(on!==inTunnel){inTunnel=on; $('tunnelov').classList.toggle('on',on)}
 }
-function setRoute(r){ try{setTimeout(()=>prefetchDem(r&&r.coords),3000)}catch(e){} voiceReset(); TRAF=[]; trafAt=0;
+function setRoute(r){ try{setTimeout(()=>slForRoute(r&&r.coords),1500)}catch(e){} try{setTimeout(()=>prefetchDem(r&&r.coords),3000)}catch(e){} voiceReset(); TRAF=[]; trafAt=0;
   saveCam(); inMan=false; manEnd=0; // registra la camera di guida scelta prima della partenza
   route=r.coords; steps=r.steps; avgMs=r.ms; cum=[0];
   for(let i=1;i<route.length;i++)cum[i]=cum[i-1]+hav(route[i-1],route[i]);
@@ -1511,6 +1516,38 @@ Object.assign(I18N.de,{poi_err:'Services: Datenserver nicht erreichbar, neuer Ve
 Object.assign(I18N.es,{poi_err:'Servicios: servidor de datos no disponible, reintentando pronto',poibtn_on:'Servicios 3D: activados',poibtn_off:'Servicios 3D: desactivados',poi_loading:'Servicios: cargando…',poi_n:'Servicios cargados: {f} combustible, {e} recarga, {s} áreas de servicio, {r} restauración, {p} policía'});
 Object.assign(I18N.pt,{poi_err:'Serviços: servidor de dados indisponível, nova tentativa em breve',poibtn_on:'Serviços 3D: ativados',poibtn_off:'Serviços 3D: desativados',poi_loading:'Serviços: a carregar…',poi_n:'Serviços carregados: {f} combustível, {e} carregamento, {s} áreas de serviço, {r} restauração, {p} polícia'});
 let ovpStart=0, poiRetryAt=0, poiFails=0, pois=new Map(), poiCells=new Set(), foodRef=null, poiOn=true, poiDirty=false, poiBuildRef=null, poiMk=new Map(), ovpQ=Promise.resolve(), poiNear=[];
+
+// ---------- limite di velocità della strada (OpenStreetMap maxspeed via Overpass, lungo il percorso o attorno al veicolo) ----------
+const SL={ways:[],key:'',at:0,loading:false,cur:null,shownAt:0,sent:undefined};
+function parseMax(v,hw){ if(!v) return null; v=String(v).split(';')[0].trim();
+  const it={'IT:urban':50,'IT:rural':90,'IT:trunk':110,'IT:motorway':130,'IT:living_street':30,'IT:zone30':30,'IT:bicycle_road':30};
+  if(it[v]) return it[v]; if(/^none$|^signals$|^walk$/.test(v)) return null;
+  let m=v.match(/^(\d+)\s*(mph)?/); if(!m) return null; let n=+m[1]; if(m[2]) n=Math.round(n*1.609); return n>0&&n<=150?n:null }
+function slQuery(pts,R){ return '[out:json][timeout:25];way(around:'+R+','+pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(',')+')[highway][maxspeed];out tags geom;' }
+async function slLoad(pts,R,key){ if(SL.loading) return; SL.loading=true;
+  try{ const ways=[];
+    for(let i=0;i<pts.length;i+=120){ const part=pts.slice(Math.max(0,i-1),i+120); if(part.length<1) continue;
+      const j=await ovp(slQuery(part.length>1?part:[part[0],part[0]],R)); if(j&&j.elements) for(const e of j.elements){ const v=parseMax(e.tags&&e.tags.maxspeed,e.tags&&e.tags.highway); if(v&&e.geometry) ways.push({v,g:e.geometry.map(q=>[q.lon,q.lat]),n:e.tags.name||''}) } }
+    if(ways.length||key!==SL.key){SL.ways=ways;SL.key=key}
+  }catch(e){} SL.loading=false; SL.at=Date.now() }
+function slForRoute(coords){ if(!coords||coords.length<2) return; const pts=[coords[0]]; let acc=0;
+  for(let i=1;i<coords.length;i++){acc+=hav(coords[i-1],coords[i]); if(acc>150){acc=0;pts.push(coords[i])}} pts.push(coords[coords.length-1]);
+  SL.ways=[]; slLoad(pts,25,'r:'+coords.length+':'+coords[0]) }
+function slNearest(p){ let best=null,bd=22; const kx=111320*Math.cos(p[1]*Math.PI/180), ky=110540;
+  for(const w of SL.ways){ const g=w.g; for(let i=1;i<g.length;i++){ const ax=(g[i-1][0]-p[0])*kx, ay=(g[i-1][1]-p[1])*ky, bx=(g[i][0]-p[0])*kx, by=(g[i][1]-p[1])*ky;
+      const dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy; let t=L?-(ax*dx+ay*dy)/L:0; t=Math.max(0,Math.min(1,t)); const ex=ax+t*dx, ey=ay+t*dy, dd=Math.hypot(ex,ey);
+      if(dd<bd){ // a parità di distanza preferisci il tratto allineato alla direzione di marcia
+        const sb=(Math.atan2(dx,dy)*180/Math.PI+360)%360, da=Math.abs(((sb-vh+540)%360)-180), al=Math.min(da,180-da); if(al<50||dd<6){bd=dd;best=w} } } }
+  return best }
+function slTick(){ // ogni secondo
+  if(!route&&veh&&(Date.now()-SL.at>60000)&&!SL.loading){ const k='v:'+veh[0].toFixed(3)+veh[1].toFixed(3); if(k!==SL.key) slLoad([veh,veh],400,k) }
+  const w=veh?slNearest(veh):null, v=w?w.v:null;
+  if(v!==SL.cur){ if(v||Date.now()-SL.shownAt>8000){SL.cur=v} } if(v) SL.shownAt=Date.now();
+  const el=$('slim'); if(el){ if(SL.cur){ $('slimv').textContent=SL.cur; el.hidden=false } else el.hidden=true }
+  const spd=mode==='gps'?(gps?gps.speed*3.6:0):(playing?kmhSet:0), over=!!SL.cur&&spd>SL.cur+3;
+  el&&el.classList.toggle('over',over); $('speed')&&$('speed').classList.toggle('over',over);
+  if(SL.cur!==SL.sent){SL.sent=SL.cur; toApp({type:'speedLimit',kmh:SL.cur||null})}
+}
 function ovp(q){ // richieste Overpass in fila, una alla volta, con server di riserva
   const run=async()=>{
     for(let k=0;k<OVP.length;k++){const ep=OVP[(ovpStart+k)%OVP.length];
@@ -2600,7 +2637,7 @@ function frame(t){
     try{map.setPaintProperty('man-glow','line-opacity',.2+.35*ph);const dayG=C===THEMES.day;map.setPaintProperty('man-glow-wide','line-color',dayG?'#00b4ff':'#2ec5ff');map.setPaintProperty('man-glow-wide','line-opacity',(dayG?.3:.25)+.35*ph);const gw=(dayG?26:22)+16*ph;map.setPaintProperty('man-glow-wide','line-width',gw);map.setPaintProperty('man-glow-wide','line-blur',gw);
       map.setPaintProperty('man-3d','fill-color',ph>.5?'#ffffff':mixHex('#ffffff','#c9f6ff',(.5-ph)*1.6))}catch(e){}}
   if(t-lastCam>500){lastCam=t;updateCams()}
-  if(t-lastPoi>1000){lastPoi=t;poiTick();trafTick()}
+  if(t-lastPoi>1000){lastPoi=t;poiTick();trafTick();try{slTick()}catch(e){}}
   if(t-lastSrc>100){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
   requestAnimationFrame(frame);
 }
@@ -2742,8 +2779,9 @@ window.nav3d={ ready:false,
   setArrow(f){ embedArrow=Math.max(.5,Math.min(.92,+f||.8)); ARY.t=-1e9; return true }, // posizione verticale della freccia, 0,5 = centro, 0,92 = quasi in fondo
   setTraffic(list){ // dall'app: [{from:metri, to:metri, level:0 verde | 1 arancio chiaro | 2 rosso}] lungo il percorso attuale
     TRAF=(Array.isArray(list)?list:[]).map(s=>({a:+s.from,b:+s.to,lv:Math.max(0,Math.min(2,+s.level||0))})).filter(s=>s.b>s.a); drawTraffic(); return true },
-  state(){ return {d,total,arrived,onRoute,mode,veh,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
+  state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
+  speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
   setStreetBox(on){ document.body.classList.toggle('nostreet',!on); return true }, // riquadro della via attuale sotto il cursore (predefinito: visibile)
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
