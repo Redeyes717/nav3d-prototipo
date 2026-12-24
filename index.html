@@ -1170,7 +1170,7 @@ function osrmToRoute(rt){ // percorso OSRM (routes[0], geometries=geojson, steps
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
 const MAN_PITCH=0, MAN_ZOOM_OUT=.8, /* in svolta: camera verticale sopra la freccia e zoom out moderato (0,8 livelli: inquadratura ~1,7 volte più ampia), così la svolta resta grande */ MAN_BEFORE=220, MAN_FULL=120, MAN_AFTER=25;
-const isMan=s=>s.type!=='depart'&&s.type!=='arrive'&&(/left|right|uturn/.test(s.mod)||s.type==='roundabout'||s.type==='rotary');
+const isMan=s=>s.type!=='depart'&&s.type!=='arrive'&&!/^exit (roundabout|rotary)/.test(s.type)&&(/left|right|uturn/.test(s.mod)||s.type==='roundabout'||s.type==='rotary'); // l'uscita dalla rotonda fa parte della manovra della rotonda
 function arrowPoly(s0,s1){ // poligono freccia in metri locali lungo il percorso, poi in lng/lat
   const o=ptAt(s0), kx=111320*Math.cos(rad(o[1])), ky=110540;
   const P=x=>{const q=ptAt(x);return [(q[0]-o[0])*kx,(q[1]-o[1])*ky]};
@@ -1184,8 +1184,11 @@ function arrowPoly(s0,s1){ // poligono freccia in metri locali lungo il percorso
 }
 function buildArrows(){
   mans=steps.filter(isMan).map(s=>s.at);
-  const feats=mans.map(at=>{const s0=Math.max(0,at-18),s1=Math.min(total,at+16);
-    return s1-s0>12?{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[arrowPoly(s0,s1)]}}:null}).filter(Boolean);
+  // rotonda: una sola freccia che segue tutto l'anello dall'ingresso fino all'uscita (il passo successivo di OSRM/LocationIQ comincia all'uscita)
+  const feats=[]; steps.forEach((s,i)=>{ if(!isMan(s)) return; const at=s.at;
+    let end=at+16; if(s.type==='roundabout'||s.type==='rotary'){const nx=steps[i+1]; if(nx&&nx.at>at) end=Math.min(nx.at+16,at+260)}
+    const s0=Math.max(0,at-18),s1=Math.min(total,end);
+    if(s1-s0>12) feats.push({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[arrowPoly(s0,s1)]}}) });
   const fc={type:'FeatureCollection',features:feats};
   for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(fc);
 }
