@@ -371,7 +371,10 @@ if(EMBED&&new URLSearchParams(location.search).has('car')){ document.body.classL
 const toApp=o=>{try{window.webkit.messageHandlers.nav3d.postMessage(o)}catch(e){} try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))}catch(e){}};
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
-const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
+// cache delle mappe nell'app: se l'app passa ?tproxy=<schema>, tessere, rilievo, font e simboli passano dalla cache sul dispositivo
+const TPROXY=EMBED?(new URLSearchParams(location.search).get('tproxy')||''):'';
+const viaCache=u=>(TPROXY&&/^https:\/\/(tiles\.openfreemap\.org|s3\.amazonaws\.com\/elevation-tiles-prod)\//.test(u))?TPROXY+encodeURIComponent(u):u;
+const map=new maplibregl.Map({transformRequest:(url)=>({url:viaCache(url)}),container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
 
 // ---------- tema notte applicato a qualunque stile ----------
 // nomi e numeri delle strade lungo la linea: molto più distanziati (prima si ripetevano ogni ~250 px)
@@ -2796,7 +2799,7 @@ function prefetchDem(coords){ if(!coords||coords.length<2) return; const key=coo
   PREF.key=key; PREF.q=demTiles(coords); PREF.done=0; PREF.tot=PREF.q.length; prefPump(); }
 function prefPump(){ while(PREF.run<3&&PREF.q.length){ if(navigator.onLine===false||!PREF.ok){setTimeout(prefPump,15000);return}
     const u=PREF.q.shift(); PREF.run++;
-    fetch(u,{cache:'force-cache',mode:'cors'}).then(r=>r.ok?r.blob():null).catch(()=>{PREF.q.push(u)}).finally(()=>{PREF.run--;PREF.done++;
+    fetch(viaCache(u),{cache:'force-cache',mode:'cors'}).then(r=>r.ok?r.blob():null).catch(()=>{PREF.q.push(u)}).finally(()=>{PREF.run--;PREF.done++;
       if(PREF.done%20===0||!PREF.q.length&&!PREF.run) toApp({type:'prefetch',what:'dem',done:Math.min(PREF.done,PREF.tot),total:PREF.tot});
       setTimeout(prefPump,PREF.q.length>50?60:20)}) } }
 window.addEventListener('online',()=>prefPump());
