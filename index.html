@@ -1552,11 +1552,18 @@ function parseMax(v,hw){ if(!v) return null; v=String(v).split(';')[0].trim();
   const it={'IT:urban':50,'IT:rural':90,'IT:trunk':110,'IT:motorway':130,'IT:living_street':30,'IT:zone30':30,'IT:bicycle_road':30};
   if(it[v]) return it[v]; if(/^none$|^signals$|^walk$/.test(v)) return null;
   let m=v.match(/^(\d+)\s*(mph)?/); if(!m) return null; let n=+m[1]; if(m[2]) n=Math.round(n*1.609); return n>0&&n<=150?n:null }
-function slQuery(pts,R){ return '[out:json][timeout:25];way(around:'+R+','+pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(',')+')[highway][maxspeed];out tags geom;' }
+function implicitMax(tg){ // limite generale italiano dove OpenStreetMap non indica il limite (Codice della Strada)
+  const hw=tg.highway||'', n=(tg.name||'').trim(), urb=/^(via|viale|vicolo|piazza|piazzale|corso|largo|lungo|strada comunale|contrada|borgo|salita|discesa|rione|circonvallazione)\b/i.test(n);
+  if(hw==='living_street') return 30; if(hw==='motorway') return 130; if(hw==='motorway_link') return 80;
+  if(hw==='trunk'||hw==='trunk_link') return urb?50:110;
+  if(hw==='residential'||hw==='service') return 50;
+  if(/^(primary|secondary|tertiary|unclassified|road)/.test(hw)) return urb?50:90;
+  return null }
+function slQuery(pts,R){ return '[out:json][timeout:25];way(around:'+R+','+pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(',')+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|service|road)$"];out tags geom;' }
 async function slLoad(pts,R,key){ if(SL.loading) return; SL.loading=true;
   try{ const ways=[];
     for(let i=0;i<pts.length;i+=120){ const part=pts.slice(Math.max(0,i-1),i+120); if(part.length<1) continue;
-      const j=await ovp(slQuery(part.length>1?part:[part[0],part[0]],R)); if(j&&j.elements) for(const e of j.elements){ const v=parseMax(e.tags&&e.tags.maxspeed,e.tags&&e.tags.highway); if(v&&e.geometry) ways.push({v,g:e.geometry.map(q=>[q.lon,q.lat]),n:e.tags.name||''}) } }
+      const j=await ovp(slQuery(part.length>1?part:[part[0],part[0]],R)); if(j&&j.elements) for(const e of j.elements){ const tg=e.tags||{}; let v=parseMax(tg.maxspeed,tg.highway), est=false; if(!v){v=implicitMax(tg);est=true} if(v&&e.geometry) ways.push({v,est,g:e.geometry.map(q=>[q.lon,q.lat]),n:tg.name||''}) } }
     if(ways.length||key!==SL.key){SL.ways=ways;SL.key=key}
   }catch(e){} SL.loading=false; SL.at=Date.now() }
 function slForRoute(coords){ if(!coords||coords.length<2) return; const pts=[coords[0]]; let acc=0;
@@ -1571,7 +1578,7 @@ function slNearest(p){ let best=null,bd=22; const kx=111320*Math.cos(p[1]*Math.P
 function slTick(){ // ogni secondo
   if(!route&&veh&&(Date.now()-SL.at>60000)&&!SL.loading){ const k='v:'+veh[0].toFixed(3)+veh[1].toFixed(3); if(k!==SL.key) slLoad([veh,veh],400,k) }
   const w=veh?slNearest(veh):null, v=w?w.v:null;
-  if(v!==SL.cur){ if(v||Date.now()-SL.shownAt>8000){SL.cur=v} } if(v) SL.shownAt=Date.now();
+  if(v&&v!==SL.cur) SL.cur=v; if(v) SL.shownAt=Date.now(); // sempre visibile: senza dato nuovo resta l'ultimo limite noto
   const el=$('slim'); if(el){ if(SL.cur){ $('slimv').textContent=SL.cur; el.hidden=false } else el.hidden=true }
   const spd=mode==='gps'?(gps?gps.speed*3.6:0):(playing?kmhSet:0), over=!!SL.cur&&spd>SL.cur+3;
   el&&el.classList.toggle('over',over); $('speed')&&$('speed').classList.toggle('over',over);
