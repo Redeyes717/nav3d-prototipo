@@ -2718,7 +2718,11 @@ function placeStreet(st){ // nome della via nella fila in basso, tra orari e pul
 const CAR_CAM={pitch:58,zoom:19.4,fov:49,arrow:.85}; // valori predefiniti su CarPlay (l'app può cambiarli con setCamera/setArrow)
 let embedArrow=CAR?CAR_CAM.arrow:.8, streetGap=68; // riquadro della via: tanti px sotto il centro del cursore // nell'app nativa: freccia all'80% dell'altezza dello schermo (l'HUD dell'app sta negli angoli)
 function arrowY_(){ // quota fissa della freccia: distanza costante dal bordo inferiore
-  if(EMBED){const H=$('stage').getBoundingClientRect().height, y=H*embedArrow, e=$('street'); if(e&&!e.hidden) e.style.top=Math.round(Math.min(H-e.offsetHeight-8,y+streetGap))+'px'; return y} // riquadro della via sotto il cursore
+  if(EMBED){const H=$('stage').getBoundingClientRect().height, y=H*embedArrow, e=$('street');
+    if(e&&!e.hidden){ const gap=Math.round(streetGap*aSize/.65), h=e.offsetHeight||28, ring=Math.round(50*aSize*1.25*1.15);
+      if(y+gap+h<=H-6){ e.style.top=Math.round(y+gap)+'px'; e.style.left='50%'; e.style.transform='translateX(-50%)'; e.style.maxWidth='' } // sotto il cursore
+      else { e.style.top=Math.round(y-h/2)+'px'; e.style.left='calc(50% + '+(ring+10)+'px)'; e.style.transform='none'; e.style.maxWidth='calc(50% - '+(ring+24)+'px)' } } // poco spazio (CarPlay): a destra del cursore, senza coprirlo
+    return y} // riquadro della via vicino al cursore
   const st=$('stage').getBoundingClientRect(), H=st.height; placeStreet(st);
   const sr=$('stats').getBoundingClientRect(), sEl=$('street');
   let top=sr.height?sr.top:st.bottom; if(sEl&&!sEl.hidden) top=Math.min(top,sEl.getBoundingClientRect().top); // la freccia sta sopra la fila in basso (e sopra il nome della via)
