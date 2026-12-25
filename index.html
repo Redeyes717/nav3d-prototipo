@@ -2813,7 +2813,7 @@ window.nav3d={ ready:false,
   setTraffic(list){ // dall'app: [{from:metri, to:metri, level:0 verde | 1 arancio chiaro | 2 rosso}] lungo il percorso attuale
     TRAF=(Array.isArray(list)?list:[]).map(s=>({a:+s.from,b:+s.to,lv:Math.max(0,Math.min(2,+s.level||0))})).filter(s=>s.b>s.a); drawTraffic(); return true },
   camera(){ return {pitch,zoom,fov:+$('fov').value,arrow:embedArrow} }, // valori camera attuali della pagina
-  state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
+  state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,screen:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio,canvas:(()=>{try{const c=map.getCanvas();return c.width+'x'+c.height}catch(e){return ''}})()},lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
   setSpeedCams(list){ return setAppCams(list) }, // [{id, lon, lat, maxspeed, dir}] autovelox dal catalogo dell'app (SpeedCams.world)
