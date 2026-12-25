@@ -1364,8 +1364,9 @@ function onFix(pos){
   }
   if(mode==='gps'&&route&&!arrived){
     const m=matchRoute(p); firstMatch=false;
-    if(m.off<Math.max(35,gps.acc)){onRoute=true;offCount=0;dTarget=Math.max(dTarget,m.at);if(total-m.at<20)arrived=true}
-    else if(!EMBED&&++offCount>=3&&Date.now()-lastReroute>10000){ // nell'app il ricalcolo lo fa l'app // fuori percorso: ricalcolo
+    if(m.off<Math.max(35,gps.acc)){if(!onRoute&&EMBED) d=m.at; onRoute=true;offCount=0;dTarget=Math.max(dTarget,m.at);if(total-m.at<20)arrived=true}
+    else if(EMBED){ if(++offCount>=2&&onRoute){ onRoute=false; toApp({type:'offRoute',off:Math.round(m.off)}) } } // nell'app: fuori percorso la freccia segue subito il GPS libero, il ricalcolo lo fa l'app
+    else if(++offCount>=3&&Date.now()-lastReroute>10000){ // nell'app il ricalcolo lo fa l'app // fuori percorso: ricalcolo
       onRoute=false;lastReroute=Date.now();msg(t('m_reroute'),1500);
       getRoute(p,dest).then(r=>{setRoute(r);dTarget=0});
     }
@@ -2798,6 +2799,7 @@ window.nav3d={ ready:false,
     const rr=r&&r.osrm?osrmToRoute(r.osrm):r; if(!rr||!rr.coords||rr.coords.length<2) return false;
     modeChosen=true; if(mode!=='gps') setMode('gps'); explore=false; arrived=false;
     setRoute(rr); dTarget=0; firstMatch=true; onRoute=true; offCount=0;
+    if(gps&&gps.p){ try{ const m=matchRoute(gps.p); if(m.off<60){ d=dTarget=m.at } else onRoute=false }catch(e){} } // percorso nuovo: riparte dalla posizione attuale, senza saltare all'inizio
     map.getSource('dest')&&map.getSource('dest').setData({type:'Feature',geometry:{type:'Point',coordinates:rr.coords[rr.coords.length-1]}});
     return true },
   clearRoute(){ clearRoute(); return true },
