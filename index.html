@@ -2800,7 +2800,7 @@ function demTiles(coords){ const set=new Set(), R=6378137;
   return [...set].map(k=>DEM.tiles[0].replace('{z}/{x}/{y}',k)); }
 function prefetchDem(coords){ if(!coords||coords.length<2) return; const key=coords.length+':'+coords[0]+':'+coords[coords.length-1]; if(key===PREF.key) return;
   PREF.key=key; PREF.q=demTiles(coords); PREF.done=0; PREF.tot=PREF.q.length; prefPump(); }
-function prefPump(){ while(PREF.run<3&&PREF.q.length){ if(navigator.onLine===false||!PREF.ok){setTimeout(prefPump,15000);return}
+function prefPump(){ while(PREF.run<3&&PREF.q.length){ if(!PREF.ok){PREF.wait='rete non buona (setNetOk false)';setTimeout(prefPump,15000);return} PREF.wait=''; // navigator.onLine non è affidabile dentro l'app: decide solo l'app con setNetOk
     const u=PREF.q.shift(); PREF.run++;
     fetch(viaCache(u),{cache:'force-cache',mode:'cors'}).then(r=>r.ok?r.blob():null).catch(()=>{PREF.q.push(u)}).finally(()=>{PREF.run--;PREF.done++;
       if(PREF.done%20===0||!PREF.q.length&&!PREF.run) toApp({type:'prefetch',what:'dem',done:Math.min(PREF.done,PREF.tot),total:PREF.tot});
@@ -2842,7 +2842,7 @@ window.nav3d={ ready:false,
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
   setNetOk(ok){ PREF.ok=!!ok; if(ok) prefPump() }, // da NWPathMonitor: true con 4G/5G o Wi-Fi
-  prefetchState(){ return {done:PREF.done,total:PREF.tot,queued:PREF.q.length} }
+  prefetchState(){ return {done:PREF.done,total:PREF.tot,queued:PREF.q.length,running:PREF.run,waiting:PREF.wait||'',netOk:PREF.ok} }
 };
 map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles'&&e.isSourceLoaded)trafDirty=true;if((e.sourceId==='openmaptiles'||e.sourceId==='ovt'||e.sourceId==='dem-terrain')&&(e.tile||e.isSourceLoaded)&&roundOn)scheduleBuild(roundReady?600:120)});
 map.on('error',e=>{if(String(e.error&&e.error.message).includes('style'))msg(t('m_maperr'))});
