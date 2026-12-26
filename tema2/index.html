@@ -855,16 +855,16 @@ function workRun(budget){ // esegue lavoro fino a "budget" ms
 }
 // qualità adattiva (delicata): interviene solo se gli FPS scendono sotto 12 per 2 s; riduce il raggio degli edifici a piccoli passi
 // (100% → 90% → 80% → 70% → 60%), le finestre si tolgono solo all'ultimo passo; risale quando si supera 16 FPS per 8 s
-const FPS_MIN=12, FPS_OK=16;
+const FPS_MIN=14, FPS_OK=18; // sotto 14 FPS: prima via gli alberi, poi le case più lontane dal percorso
 const QUAL={lv:0,f:1,win:true,ema:0,low:0,high:0};
-const QUAL_F=[1,.9,.8,.7,.6];
+const QUAL_F=[1,1,.8,.65,.5,.4]; // livello 1: niente alberi; dal 2: case solo sempre più vicino al percorso
 function qualTick(frameMs,now){
   QUAL.ema=QUAL.ema?QUAL.ema*.9+frameMs*.1:frameMs; const fps=1000/QUAL.ema;
   if(fps<FPS_MIN){QUAL.high=0; if(!QUAL.low)QUAL.low=now; else if(now-QUAL.low>2000&&QUAL.lv<QUAL_F.length-1){QUAL.lv++;QUAL.low=0;qualApply()}}
   else if(fps>FPS_OK){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>8000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
   else {QUAL.low=0;QUAL.high=0}
 }
-function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; QUAL.win=QUAL.lv<QUAL_F.length-1; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
+function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; try{buildTrees(veh||map.getCenter().toArray(),400)}catch(e){} QUAL.win=QUAL.lv<QUAL_F.length-1; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
   e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
@@ -1781,7 +1781,7 @@ function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado 
 }
 function buildTrees(c,R){
   const src=map.getSource('trees'); if(!src) return;
-  if(!treesOn){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
+  if(!treesOn||QUAL.lv>=1){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'landcover'}).concat(map.querySourceFeatures('openmaptiles',{sourceLayer:'landuse'}).filter(f=>/park|cemetery|grass/.test(f.properties.class||'')))}catch(e){}
   const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=120000;
   // vegetazione in una fascia da 40 a 150 m dal percorso (senza percorso: attorno al veicolo); i tratti del percorso sono in celle da 50 m per un calcolo veloce
