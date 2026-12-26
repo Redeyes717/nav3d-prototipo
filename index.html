@@ -2729,7 +2729,7 @@ function placeStreet(st){ // nome della via nella fila in basso, tra orari e pul
   if(half*2>=170){e.style.maxWidth=Math.min(560,half*2)+'px'; e.style.bottom=(sb+Math.max(0,(statsH-e.offsetHeight)/2))+'px'}
   else{e.style.maxWidth=''; e.style.bottom=(sb+statsH+10)+'px'}
 }
-const CAR_CAM={pitch:58,zoom:19.4,fov:49,arrow:.85}; // valori predefiniti su CarPlay (l'app può cambiarli con setCamera/setArrow)
+const CAR_CAM={pitch:58,zoom:18.7,fov:49,arrow:.85,turnZoom:1.7}; // valori predefiniti su CarPlay (l'app può cambiarli con setCamera/setArrow)
 let embedArrow=CAR?CAR_CAM.arrow:.8, streetGap=68; // riquadro della via: tanti px sotto il centro del cursore // nell'app nativa: freccia all'80% dell'altezza dello schermo (l'HUD dell'app sta negli angoli)
 function arrowY_(){ // quota fissa della freccia: distanza costante dal bordo inferiore
   if(EMBED){const H=$('stage').getBoundingClientRect().height, y=H*embedArrow, e=$('street');
@@ -2780,7 +2780,7 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   setMode('sim');
   addTrafficLayer();
   requestAnimationFrame(frame);
-  if(EMBED){ modeChosen=true; setMode('gps'); if(CAR){ try{window.nav3d.setCamera(CAR_CAM); embedArrow=CAR_CAM.arrow}catch(e){} } window.nav3d.ready=true; toApp({type:'ready'}); return }
+  if(EMBED){ modeChosen=true; setMode('gps'); if(CAR){ try{window.nav3d.setCamera(CAR_CAM); embedArrow=CAR_CAM.arrow; MAN_ZOOM_OUT=CAR_CAM.turnZoom}catch(e){} } window.nav3d.ready=true; toApp({type:'ready'}); return }
   startGps();
   const demo=await getRoute(START,DEMO_END);
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
