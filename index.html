@@ -1193,7 +1193,8 @@ function osrmToRoute(rt){ // percorso OSRM (routes[0], geometries=geojson, steps
   }
 }
 // ---------- frecce di manovra 3D + camera automatica alle svolte ----------
-const MAN_PITCH=0, MAN_ZOOM_OUT=.8, /* in svolta: camera verticale sopra la freccia e zoom out moderato (0,8 livelli: inquadratura ~1,7 volte più ampia), così la svolta resta grande */ MAN_BEFORE=220, MAN_FULL=120, MAN_AFTER=25;
+let MAN_PITCH=0, MAN_ZOOM_OUT=.8;
+const /* in svolta: camera verticale sopra la freccia e zoom out moderato (0,8 livelli: inquadratura ~1,7 volte più ampia), così la svolta resta grande */ MAN_BEFORE=220, MAN_FULL=120, MAN_AFTER=25;
 const isMan=s=>s.type!=='depart'&&s.type!=='arrive'&&!/^exit (roundabout|rotary)/.test(s.type)&&(/left|right|uturn/.test(s.mod)||s.type==='roundabout'||s.type==='rotary'); // l'uscita dalla rotonda fa parte della manovra della rotonda
 function arrowPoly(s0,s1){ // poligono freccia in metri locali lungo il percorso, poi in lng/lat
   const o=ptAt(s0), kx=111320*Math.cos(rad(o[1])), ky=110540;
@@ -2833,6 +2834,7 @@ window.nav3d={ ready:false,
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
   setSpeedCams(list){ return setAppCams(list) }, // [{id, lon, lat, maxspeed, dir}] autovelox dal catalogo dell'app (SpeedCams.world)
+  setTurnZoom(z){ MAN_ZOOM_OUT=Math.max(0,Math.min(4,+z||0)); return MAN_ZOOM_OUT }, // zoom out alle svolte in livelli (0 = nessuno, 0,8 predefinito, 1 = inquadratura doppia); la camera resta verticale
   setStreetBox(on){ document.body.classList.toggle('nostreet',!on); return true }, // riquadro della via attuale sotto il cursore (predefinito: visibile)
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
