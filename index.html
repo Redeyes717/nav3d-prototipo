@@ -295,10 +295,12 @@ choose_dest:'Escolha o destino',move_tap:'Mova o mapa e toque num ponto',arrived
 T:{turn:'vire {m}',depart:'parta','new name':'continue {m}',continue:'continue {m}',merge:'entre {m}',fork:'na bifurcação, mantenha-se {m}','end of road':'no fim da estrada, vire {m}','on ramp':'siga pela rampa {m}','off ramp':'saia {m}',roundabout:'na rotunda',rotary:'na rotunda',arrive:'chegada',_:'continue {m}',uturn:'faça inversão de marcha'},
 M:{left:'à esquerda',right:'à direita','slight left':'ligeiramente à esquerda','slight right':'ligeiramente à direita','sharp left':'acentuadamente à esquerda','sharp right':'acentuadamente à direita',straight:'em frente'}}
 };
-const LANG_NAMES={it:'Italiano',en:'English',fr:'Français',de:'Deutsch',es:'Español',pt:'Português'};
+const LANG_NAMES={it:'Italiano','en-GB':'English (UK)','en-US':'English (US)',es:'Español',fr:'Français',de:'Deutsch',pt:'Português'};
+const baseLang=p=>p==='en-GB'||p==='en-US'?'en':p; // inglese britannico e americano: stessi testi, voce e unità diverse
 let langPref='auto'; try{langPref=localStorage.getItem('nav3d-lang')||'auto'}catch(e){}
 function detectLang(){for(const l of (navigator.languages||[navigator.language||'en'])){const c=String(l).slice(0,2).toLowerCase();if(I18N[c])return c}return 'en'}
-let lang=langPref!=='auto'&&I18N[langPref]?langPref:detectLang();
+if(langPref==='en') langPref='en-GB';
+let lang=langPref!=='auto'&&I18N[baseLang(langPref)]?baseLang(langPref):detectLang();
 const locale=()=>langPref==='auto'?(navigator.language||lang):lang;
 function t(k,p){let s=(I18N[lang]&&I18N[lang][k])??I18N.en[k]??k;if(p)for(const x in p)s=s.replaceAll('{'+x+'}',p[x]);return s}
 const cap=s=>s?s[0].toLocaleUpperCase(locale())+s.slice(1):s;
@@ -2835,6 +2837,7 @@ window.nav3d={ ready:false,
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
   setSpeedCams(list){ return setAppCams(list) }, // [{id, lon, lat, maxspeed, dir}] autovelox dal catalogo dell'app (SpeedCams.world)
   setTurnZoom(z){ MAN_ZOOM_OUT=Math.max(0,Math.min(4,+z||0)); return MAN_ZOOM_OUT }, // zoom out alle svolte in livelli (0 = nessuno, 0,8 predefinito, 1 = inquadratura doppia); la camera resta verticale
+  setLang(code){ const sel=$('lang'); langPref=LANG_NAMES[code]?code:(code==='en'?'en-GB':'auto'); try{localStorage.setItem('nav3d-lang',langPref)}catch(e){}; lang=langPref==='auto'?detectLang():baseLang(langPref); applyLang(); if(sel) sel.value=langPref; return langPref }, // it, en-GB, en-US, es, fr, de, pt, auto
   setStreetBox(on){ document.body.classList.toggle('nostreet',!on); return true }, // riquadro della via attuale sotto il cursore (predefinito: visibile)
   setFpsCap(n){ carFps=Math.max(0,+n||0) },
   prefetchDem(coords){ prefetchDem(coords||(route&&route.map?route:null)) }, // coords facoltative: [[lon,lat],…]
@@ -3035,7 +3038,7 @@ $('mode').onchange=e=>{modeChosen=true;setMode(e.target.value);if(e.target.value
 $('gpsbtn').onclick=()=>{modeChosen=false;startGps()};
 // ---------- avvio lingua ----------
 {const sel=$('lang');sel.innerHTML='<option value="auto"></option>'+Object.keys(LANG_NAMES).map(k=>`<option value="${k}">${LANG_NAMES[k]}</option>`).join('');sel.value=langPref;
- sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():langPref;applyLang();sel.options[0].textContent=t('lang_auto')};}
+ sel.onchange=()=>{langPref=sel.value;try{localStorage.setItem('nav3d-lang',langPref)}catch(e){};lang=langPref==='auto'?detectLang():baseLang(langPref);applyLang();sel.options[0].textContent=t('lang_auto')};}
 // valore numerico accanto agli slider
 const VALFMT={pitch:v=>v+'°',zoom:v=>nf1.format(v),asz:v=>Math.round(v*100)+'%',bh:v=>'×'+nf1.format(v),exag:v=>'×'+nf1.format(v),kmhset:v=>v+' km/h'};
 function showVal(id){const el=document.querySelector('.val[data-for="'+id+'"]');if(el)el.textContent=VALFMT[id](+$(id).value)}
