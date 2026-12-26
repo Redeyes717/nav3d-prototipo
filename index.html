@@ -367,7 +367,7 @@ const START=[12.8605,42.4040], DEMO_END=[12.8800,42.3930]; // Rieti centro → z
 const EMBED=new URLSearchParams(location.search).has('embed');
 const CAR=EMBED&&new URLSearchParams(location.search).has('car'); // schermo CarPlay: versione alleggerita (rilievo sì, edifici e alberi solo vicino alla freccia, 30 FPS) // dentro l'app nativa: niente interfaccia, GPS e percorso arrivano dall'app
 if(EMBED) document.body.classList.add('embed');
-if(EMBED&&new URLSearchParams(location.search).has('car')){ document.body.classList.add('car'); try{document.getElementById('asz').value='0.39'}catch(e){} } // CarPlay: freccia e cerchio del nord al 60%
+if(EMBED&&new URLSearchParams(location.search).has('car')){ document.body.classList.add('car'); try{document.getElementById('asz').value='0.55'}catch(e){} } // CarPlay: freccia e cerchio del nord al 60%
 const toApp=o=>{try{window.webkit.messageHandlers.nav3d.postMessage(o)}catch(e){} try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))}catch(e){}};
 let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1, kmhSet=50, camBear=0, pitch=66, zoom=19.5, bh=1, last=0, lastSrc=0, dest=DEMO_END, arrived=false, terrOn=true, exag=1.5, arrowsOn=true, autoCam=true, camPitch=66, camZoom=19.5, mans=[];
 
@@ -1340,7 +1340,7 @@ function hud(){
 }
 
 // ---------- posizione GPS (Safari chiede il permesso al primo accesso) ----------
-let aSize=CAR?.39:.65, mode='sim', modeChosen=false, gps=null, smPos=null, gpsHead=0, headRef=null, dTarget=0, onRoute=true, offCount=0, lastReroute=0, veh=START, vh=0, firstMatch=true;
+let aSize=CAR?.55:.65, mode='sim', modeChosen=false, gps=null, smPos=null, gpsHead=0, headRef=null, dTarget=0, onRoute=true, offCount=0, lastReroute=0, veh=START, vh=0, firstMatch=true;
 const locM=(a,o)=>{const kx=111320*Math.cos(rad(o[1]));return [(a[0]-o[0])*kx,(a[1]-o[1])*110540]};
 function matchRoute(p){ // punto del percorso più vicino alla posizione: distanza lungo il percorso e scarto laterale
   const i0=firstMatch?0:Math.max(0,idxAt(d)-30), i1=firstMatch?route.length-1:Math.min(route.length-1,idxAt(d)+400);
