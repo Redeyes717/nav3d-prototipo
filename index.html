@@ -1460,9 +1460,10 @@ function updateCams(){
   let best=null;
   for(const c of cams.values()){
     const dv=hav(veh,c.p), dr=explore?Math.min(dv,hav(ref,c.p)):dv;
-    // con un percorso: gli autovelox sul percorso o entro 100 m (a qualsiasi distanza) più tutti quelli entro 300 m dalla macchina; senza percorso: tutti entro 6 km
+    // con un percorso: solo gli autovelox sul percorso (entro 60 m) da 100 m dietro fino a 2 km davanti (1,5 km su CarPlay);
+    // senza percorso: entro 2 km (1,2 km su CarPlay), o intorno al centro della mappa se la stai esplorando. Meno icone, più fluidità
     if(route&&c.rk!==route){const mr=camMatch(c.p);c.rk=route;c.roff=mr.off;c.rat=mr.at}
-    const show=route?(c.roff<=100&&c.rat>d-200)||dv<=300:dr<=6000;
+    const show=route?(c.roff<=60&&c.rat>d-100&&c.rat<d+(CAR?1500:2000)):dr<=(CAR?1200:2000);
     if(!show){const m=camMk.get(c.id);if(m){m.remove();camMk.delete(c.id)}continue}
     let m=camMk.get(c.id);
     if(!m){m=new maplibregl.Marker({element:camEl(c),anchor:'center'}).setLngLat(c.p).addTo(map);camMk.set(c.id,m)}
@@ -1778,7 +1779,10 @@ const POI_ICON={
 function updatePoiMarkers(){
   if(!detailAllowed()) return;
   const ref=explore?map.getCenter().toArray():veh;
-  const show=poiOn?poiNear.map(q=>({q,dd:hav(ref,q.p)})).filter(o=>o.dd<1200).sort((a,b)=>a.dd-b.dd).slice(0,40):[];
+  // in navigazione da A a B: solo distributori, ricariche e forze dell'ordine lungo il percorso, da 100 m dietro a 1,5 km davanti; niente ristoranti e servizi
+  const onWay=q=>{ if(q.rk!==route){const mr=camMatch(q.p);q.rk=route;q.roff=mr.off;q.rat=mr.at} return q.roff<=80&&q.rat>d-100&&q.rat<d+1500 };
+  const nav=route&&!explore&&!arrived;
+  const show=poiOn?poiNear.filter(q=>!nav||((q.k==='fuel'||q.k==='ev'||q.k==='police')&&onWay(q))).map(q=>({q,dd:hav(ref,q.p)})).filter(o=>o.dd<(CAR?800:1200)).sort((a,b)=>a.dd-b.dd).slice(0,nav?12:(CAR?20:40)):[];
   const keep=new Set(show.map(o=>o.q.id));
   for(const[id,m]of poiMk) if(!keep.has(id)){m.remove();poiMk.delete(id)}
   for(const{q}of show) if(!poiMk.has(q.id)){
