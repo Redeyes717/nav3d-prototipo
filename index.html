@@ -1013,6 +1013,7 @@ function* buildRounded_(){
   if(detailOff){detailOff=false;setOvtLoading(true);applyRound();$('msg').hidden=true}
   if(!roundOn||!map.getSource('rb0')){if(map.getSource('trees'))buildTrees(veh,700);return}
   let c=veh||map.getCenter().toArray(), BR=NAV_R*QUAL.f*(CAR?(LITE?.4:.55):1); // CarPlay: edifici solo vicino alla freccia
+  if(!roundReady&&!explore) BR=Math.min(BR,450); // primo giro: solo gli edifici vicini, subito; il resto arriva con il giro completo che parte appena questi sono pronti
   if(explore){ // esplorazione: edifici di tutta la porzione inquadrata (fino a ~3,5 km dal centro)
     const b=map.getBounds(), mc=map.getCenter(); c=[mc.lng,mc.lat];
     BR=Math.min(NAV_R,Math.max(300,...[b.getNorthEast(),b.getSouthWest(),b.getNorthWest(),b.getSouthEast()].map(q=>hav(c,[q.lng,q.lat]))));
@@ -2635,12 +2636,12 @@ function updateSky(dt){
 
 // ---------- ciclo animazione ----------
 const arrow=$('arrow'), compass=$('compass'), northSpan=$('northb').firstElementChild;
-let lastFrameT=0;
+let lastFrameT=0, T0=0;
 function frame(t){
   if(carFps&&capT&&t-capT<1000/carFps-3){requestAnimationFrame(frame);return} capT=t; // CarPlay: frame limitati per calore e batteria
   // nessun limite agli FPS: a ogni fotogramma un piccolo pezzo dei calcoli pesanti (max 6 ms), mai blocchi lunghi
   if(lastFrameT) qualTick(Math.min(500,t-lastFrameT),t);
-  workRun(mapBusy()?Math.min(2,WORK.min):WORK.min); lastFrameT=t;
+  if(!T0) T0=t; workRun(mapBusy()?Math.min(2,WORK.min):(t-T0<7000||!roundReady)?Math.max(WORK.min,CAR?10:14):WORK.min); lastFrameT=t; // primi secondi: più tempo per fotogramma agli edifici, così compaiono prima
   const dt=Math.min(.1,(t-last)/1000||0); last=t;
   if(mode==='sim'&&route){
     if(playing&&!arrived){d+=kmhSet/3.6*mult*dt; if(d>=total){d=total;arrived=true}}
