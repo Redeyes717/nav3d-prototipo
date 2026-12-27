@@ -862,7 +862,7 @@ function stage(name,fn){ const it=STAGEQ.find(s=>s.name===name); if(it){it.fn=fn
 // ---------- calcoli pesanti a pezzi: a ogni fotogramma solo pochi millisecondi, così l'animazione non si blocca ----------
 const WORK={build:null,again:false,bcpu:0,t:0,until:0,min:6};
 const workOver=()=>performance.now()>WORK.until; // tempo del pezzo finito: si riprende al prossimo momento libero
-let busyT=0,busyV=false; function mapBusy(){ const n=performance.now(); if(n-busyT>250){busyT=n; try{busyV=!map.areTilesLoaded()}catch(e){busyV=false}} return busyV }
+let busyT=0,busyV=false,busySince=0; function mapBusy(){ const n=performance.now(); if(n-busyT>250){busyT=n; let b=false; try{b=!!map.getSource('openmaptiles')&&!map.isSourceLoaded('openmaptiles')}catch(e){b=false} if(b&&!busyV) busySince=n; busyV=b} return busyV&&n-busySince<1200 } // solo le strade, e al massimo 1,2 s: poi gli edifici ripartono comunque
 function workRun(budget){ // esegue lavoro fino a "budget" ms
   const t0=performance.now(); WORK.until=t0+budget;
   while(performance.now()<WORK.until){
@@ -2817,7 +2817,7 @@ function horizonDem(p){ if(!p) return; if(HOR.last&&Math.hypot((p[0]-HOR.last[0]
   for(const z in zr){ const n=2**z, r=zr[z], x=Math.floor((p[0]+180)/360*n), la=p[1]*Math.PI/180, y=Math.floor((1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n);
     for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){ const k=z+'/'+(x+dx)+'/'+(y+dy); if(HOR.seen.has(k)) continue; HOR.seen.add(k); add.push(DEM.tiles[0].replace('{z}/{x}/{y}',k)) } }
   if(!add.length) return; PREF.q.unshift(...add); PREF.tot+=add.length; prefPump(); }
-setInterval(()=>{ try{ horizonDem(veh||map.getCenter().toArray()) }catch(e){} },5000);
+setTimeout(()=>setInterval(()=>{ try{ if(map.loaded()) horizonDem(veh||map.getCenter().toArray()) }catch(e){} },5000),20000);
 window.addEventListener('online',()=>prefPump());
 // ---------- interfaccia per l'app nativa (WKWebView): l'app chiama window.nav3d.* con evaluateJavaScript ----------
 window.nav3d={ ready:false,
