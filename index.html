@@ -378,6 +378,13 @@ const TPROXY=EMBED?(new URLSearchParams(location.search).get('tproxy')||''):'';
 const viaCache=u=>(TPROXY&&/^https:\/\/(tiles\.openfreemap\.org|s3\.amazonaws\.com\/elevation-tiles-prod)\//.test(u))?TPROXY+encodeURIComponent(u):u;
 const map=new maplibregl.Map({transformRequest:(url)=>({url:viaCache(url)}),container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
 
+// ---------- tempi di avvio: dove si perde tempo (pagina, stile, strade, edifici) ----------
+const TIM={}; const tim=k=>{ if(TIM[k]==null){ TIM[k]=Math.round(performance.now()); if(TIM.edifici!=null&&TIM.strade!=null&&!TIM._sent){ TIM._sent=1; try{toApp({type:'timing',t:Object.assign({},TIM)})}catch(e){} } } };
+tim('script');
+map.once('styledata',()=>tim('stile'));
+map.on('sourcedata',e=>{ if(e.sourceId==='openmaptiles'&&e.tile) tim('prima_tessera_strade'); if(e.sourceId==='dem-terrain'&&e.tile) tim('primo_rilievo'); if(e.sourceId==='ovt'&&e.tile) tim('prima_tessera_edifici'); });
+map.on('idle',()=>tim('mappa_completa'));
+const timIv=setInterval(()=>{ try{ if(map.getSource('openmaptiles')&&map.isSourceLoaded('openmaptiles')&&TIM.prima_tessera_strade!=null){ tim('strade'); clearInterval(timIv) } }catch(e){} },100);
 // ---------- tema notte applicato a qualunque stile ----------
 // nomi e numeri delle strade lungo la linea: molto più distanziati (prima si ripetevano ogni ~250 px)
 // ---------- acqua viva: riflessi del cielo (chiazze chiare sfumate) che ondeggiano piano su laghi, fiumi e canali ----------
@@ -1133,7 +1140,7 @@ function* buildRounded_(){
   if(!QUAL.win){L[4]=[];L[5]=[]}
   for(const i of[0,1]){ yield; map.getSource(['win','win-t'][i])&&map.getSource(['win','win-t'][i]).setData({type:'FeatureCollection',features:L[4+i]}) }
   yield; map.getSource('roof')&&map.getSource('roof').setData({type:'FeatureCollection',features:L[6]});
-  if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound()}
+  if(!roundReady&&L[0].length+L[3].length>0){roundReady=true;applyRound();tim('edifici')}
   // il resto in fotogrammi successivi, uno per volta: l'animazione non si blocca mai più di un attimo
   stage('Semafori',()=>sigFill(c,BR)); stage('Ponti',()=>bridgeFill(c,Math.min(BR,900))); stage('Alberi',()=>buildTrees(c,explore?Math.min(BR,1200):(CAR?(LITE?250:400):850)));
 }
@@ -2760,7 +2767,7 @@ function pad(){ // la freccia (centro della camera) sta sempre poco sopra la bar
 // crediti delle mappe (obbligatori per le licenze dei dati): ridotti a una piccola "i" in fondo allo schermo, si aprono toccandola
 function collapseAttrib(){document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show').forEach(e=>{e.classList.remove('maplibregl-compact-show');e.removeAttribute('open')})}
 map.on('resize',()=>setTimeout(collapseAttrib,0));
-map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib,3000);
+map.on('load',async()=>{ tim('load'); setTimeout(collapseAttrib,0); setTimeout(collapseAttrib,3000);
   nightify(); setFov(42); pad(); saveCam(); setupOverture();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
@@ -2787,7 +2794,7 @@ map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib
   setMode('sim');
   addTrafficLayer();
   requestAnimationFrame(frame);
-  if(EMBED){ modeChosen=true; setMode('gps'); if(CAR){ try{window.nav3d.setCamera(CAR_CAM); embedArrow=CAR_CAM.arrow; MAN_ZOOM_OUT=CAR_CAM.turnZoom}catch(e){} } window.nav3d.ready=true; toApp({type:'ready'}); return }
+  if(EMBED){ modeChosen=true; setMode('gps'); if(CAR){ try{window.nav3d.setCamera(CAR_CAM); embedArrow=CAR_CAM.arrow; MAN_ZOOM_OUT=CAR_CAM.turnZoom}catch(e){} } window.nav3d.ready=true; tim('ready'); toApp({type:'ready'}); return }
   startGps();
   const demo=await getRoute(START,DEMO_END);
   if(!gps&&!route&&mode==='sim') setRoute(demo); // demo su Rieti finché non arriva la posizione reale
@@ -2846,7 +2853,7 @@ window.nav3d={ ready:false,
   setTraffic(list){ // dall'app: [{from:metri, to:metri, level:0 verde | 1 arancio chiaro | 2 rosso}] lungo il percorso attuale
     TRAF=(Array.isArray(list)?list:[]).map(s=>({a:+s.from,b:+s.to,lv:Math.max(0,Math.min(2,+s.level||0))})).filter(s=>s.b>s.a); drawTraffic(); return true },
   camera(){ return {pitch,zoom,fov:+$('fov').value,arrow:embedArrow} }, // valori camera attuali della pagina
-  state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,screen:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio,canvas:(()=>{try{const c=map.getCanvas();return c.width+'x'+c.height}catch(e){return ''}})()},lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv} },
+  state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,screen:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio,canvas:(()=>{try{const c=map.getCanvas();return c.width+'x'+c.height}catch(e){return ''}})()},lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv,timing:Object.assign({},TIM)} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
   setSpeedCams(list){ return setAppCams(list) }, // [{id, lon, lat, maxspeed, dir}] autovelox dal catalogo dell'app (SpeedCams.world)
