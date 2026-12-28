@@ -2315,17 +2315,18 @@ function smoothLine(pts,ll){
   return {pts:P,ll:Q};
 }
 const sstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}; // salita/discesa morbida
-function connIndex(lines,tol=4){ // lines: array di array di punti [x,y] in metri
-  // "collegato" = l'estremo continua in un altro tratto quasi nella stessa direzione (pezzi tagliati dai riquadri);
-  // un ponte che ne incrocia un altro a un livello diverso NON conta, altrimenti resterebbe sospeso a mezz'aria
-  const G=new Map(), cs=8, key=(x,y)=>Math.floor(x/cs)+','+Math.floor(y/cs);
-  lines.forEach((pts,li)=>{ for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<.01) continue; const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,k=Math.max(1,Math.ceil(L/4));
-    for(let j=0;j<=k;j++){const t=j/k,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,kk=key(x,y); if(!G.has(kk))G.set(kk,[]); G.get(kk).push([x,y,li,ux,uy])} } });
+function connIndex(lines,tol=2){ // lines: array di array di punti [x,y] in metri
+  // "collegato" = l'estremo prosegue in un altro tratto quasi nella stessa direzione e praticamente sulla stessa linea (entro 2 m):
+  // sono i pezzi tagliati dai riquadri. Non contano i ponti che si incrociano né la carreggiata parallela dell'altro senso di marcia.
+  const G=new Map(), cs=10, key=(x,y)=>Math.floor(x/cs)+','+Math.floor(y/cs);
+  lines.forEach((pts,li)=>{ for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<.01) continue;
+    const sg=[a,b,li,(b[0]-a[0])/L,(b[1]-a[1])/L,L], x0=Math.floor((Math.min(a[0],b[0])-tol)/cs),x1=Math.floor((Math.max(a[0],b[0])+tol)/cs),y0=Math.floor((Math.min(a[1],b[1])-tol)/cs),y1=Math.floor((Math.max(a[1],b[1])+tol)/cs);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const kk=x+','+y; if(!G.has(kk))G.set(kk,[]); G.get(kk).push(sg)} } });
   return (q,self)=>{ const pts=lines[self]; let ux=0,uy=0; if(pts&&pts.length>1){ const atStart=q===pts[0], a=atStart?pts[0]:pts[pts.length-1]; let b=null;
       for(let i=1;i<pts.length;i++){const c=atStart?pts[i]:pts[pts.length-1-i]; if(Math.hypot(c[0]-a[0],c[1]-a[1])>3){b=c;break}} if(b){const L=Math.hypot(b[0]-a[0],b[1]-a[1]);ux=(b[0]-a[0])/L;uy=(b[1]-a[1])/L} }
-    const cx=Math.floor(q[0]/cs),cy=Math.floor(q[1]/cs);
-    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const arr=G.get((cx+dx)+','+(cy+dy)); if(!arr) continue;
-      for(const v of arr) if(v[2]!==self&&Math.hypot(v[0]-q[0],v[1]-q[1])<=tol&&(!(ux||uy)||Math.abs(v[3]*ux+v[4]*uy)>.82)) return true}
+    const arr=G.get(key(q[0],q[1])); if(!arr) return false;
+    for(const sg of arr){ if(sg[2]===self) continue; const a=sg[0], t=Math.max(0,Math.min(sg[5],(q[0]-a[0])*sg[3]+(q[1]-a[1])*sg[4]));
+      const d=Math.hypot(a[0]+sg[3]*t-q[0],a[1]+sg[4]*t-q[1]); if(d<=tol&&(!(ux||uy)||Math.abs(sg[3]*ux+sg[4]*uy)>.82)) return true }
     return false };
 }
 function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
@@ -2431,7 +2432,7 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
       outer: for(let ai=0;ai<list.length;ai++){ const A=list[ai], mA=A.ln.map(toM);
         for(const atEnd of[true,false]){ const E=atEnd?mA[mA.length-1]:mA[0], dA=atEnd?dirAt(mA,mA.length-1):dirAt(mA,0).map(v=>-v); // direzione "verso fuori" dall'estremo
           for(let bi=0;bi<list.length;bi++){ if(bi===ai) continue; const B=list[bi]; if(B.cls!==A.cls) continue; const mB=B.ln.map(toM);
-            let j=-1,best=4; for(let k=0;k<mB.length;k++){const dd=Math.hypot(mB[k][0]-E[0],mB[k][1]-E[1]); if(dd<best){best=dd;j=k}} if(j<0) continue;
+            let j=-1,best=2.2; for(let k=0;k<mB.length-1;k++){const a=mB[k],b=mB[k+1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,t=Math.max(0,Math.min(L,(E[0]-a[0])*ux+(E[1]-a[1])*uy)),dd=Math.hypot(a[0]+ux*t-E[0],a[1]+uy*t-E[1]); if(dd<best){best=dd;j=t<L/2?k:k+1}} if(j<0) continue; // entro 2 m dalla linea: stesso ponte, non la carreggiata accanto
             const dB=dirAt(mB,j), dot=dB[0]*dA[0]+dB[1]*dA[1]; if(Math.abs(dot)<.82) continue; // incrocio, non continuazione
             const tail=dot>0?B.ln.slice(j+1):B.ln.slice(0,j).reverse(); // parte di B che prosegue oltre l'estremo di A
             A.ln=atEnd?A.ln.concat(tail):tail.reverse().concat(A.ln); list.splice(bi,1); merged=true; break outer } } } }
