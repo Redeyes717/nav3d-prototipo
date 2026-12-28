@@ -2338,7 +2338,8 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
       const zz=idx.map(i=>{const e=map.queryTerrainElevation(s.ll[i]);return e==null?0:e+base});
       for(let k=0;k<idx.length-1;k++){const a=idx[k],b=idx[k+1];for(let i=a;i<=b;i++){const t=b>a?(cum[i]-cum[a])/((cum[b]-cum[a])||1):0;Z0[i]=zz[k]+(zz[k+1]-zz[k])*t}} }
     const Z=Z0.map((z,i)=>{let a=0,w=0;for(let k=-4;k<=4;k++){const q=Z0[i+k];if(q!=null){const ww=5-Math.abs(k);a+=q*ww;w+=ww}}return a/w}); // quota del terreno addolcita
-    const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
+    const rN=nearRoute?s.pts.map(q=>nearRoute(q)<9):null; // percorso su questo tratto, punto per punto (tollerante: le carreggiate OSM e il percorso non coincidono al metro)
+    const onR=!!rN&&rN.filter(Boolean).length>rN.length*.5;
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
       return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
     const w=s.W/2, bw=Math.max(.25,w*.22), cTop=onR?cRoute:cRoad, cw=Math.max(.12,(w-bw)*.22);
@@ -2347,9 +2348,10 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
       const L0=off(i,w,0),L1=off(i+1,w,0),R0=off(i,-w,0),R1=off(i+1,-w,0);
       const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
       const Li0=off(i,w-bw,0),Li1=off(i+1,w-bw,0),Ri0=off(i,-(w-bw),0),Ri1=off(i+1,-(w-bw),0);
-      quad(cTop,Li0,Ri0,Ri1,Li1);                              // piano: colore della strada, o del percorso se ci passi
+      const onQ=!!rN&&rN[i]&&rN[i+1];                          // il percorso passa su questo pezzo di impalcato
+      quad(onQ?cRoute:cRoad,Li0,Ri0,Ri1,Li1);                  // piano: colore del percorso dove ci passi (la linea blu a terra resterebbe nascosta sotto)
       quad(cCas,L0,Li0,Li1,L1); quad(cCas,Ri0,R0,R1,Ri1);      // bordi: colore del contorno della strada
-      if(onR){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
+      if(onQ){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
       quad(cCasSide,L0,L1,Lb1,Lb0); quad(cCasSide,R0,R1,Rb1,Rb0); // spessore sottile
       if(h0>.5||h1>.5){ // ombra sul terreno, nella direzione opposta al sole
         const q=(v,hh)=>[v[0]+sv[0]*hh,v[1]-sv[1]*hh,v[2]-hh-.3]; SH.push(...q(L0,h0),...q(R0,h0),...q(R1,h1),...q(L0,h0),...q(R1,h1),...q(L1,h1))}
