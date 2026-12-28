@@ -1415,6 +1415,10 @@ function clearRoute(){
 let explore=false, lastTouch=0, recFrom=null, recT=1, pending=null;
 function startExplore(e){if(e&&e.originalEvent){explore=true;lastTouch=performance.now();$('recenter').hidden=false}}
 for(const ev of ['dragstart','zoomstart','rotatestart','pitchstart']) map.on(ev,startExplore);
+// dito sulla mappa: finché è appoggiato la camera smette di seguire la freccia, così il gesto non viene annullato al fotogramma successivo
+const TOUCH=new Set(); let touching=0; {const el=map.getCanvasContainer(), dn=e=>{TOUCH.add(e.pointerId);touching=TOUCH.size;lastTouch=performance.now()}, up=e=>{TOUCH.delete(e.pointerId);touching=TOUCH.size};
+  el.addEventListener('pointerdown',dn,{passive:true}); for(const ev of ['pointerup','pointercancel','pointerleave']) el.addEventListener(ev,up,{passive:true});
+  el.addEventListener('wheel',()=>{if(!explore){explore=true;lastTouch=performance.now();const r=$('recenter');if(r)r.hidden=false}},{passive:true})}
 map.on('touchstart',()=>{if(explore)lastTouch=performance.now()});
 map.on('moveend',e=>{if(explore&&roundOn)scheduleBuild(250)});
 function recenter(){
@@ -2664,8 +2668,8 @@ function frame(t){
     if(route&&onRoute){d+=(dTarget-d)*k; veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
     else {veh=smPos; vh=gpsHead}
   }else if(route){veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
-  if(explore&&route&&performance.now()-lastTouch>20000) recenter(); // torna da solo alla guida dopo 20 s
-  if(!explore){
+  if(explore&&(route||EMBED)&&!touching&&performance.now()-lastTouch>20000) recenter(); // torna da solo alla guida dopo 20 s (nell'app anche senza percorso: lì il pulsante Ricentra non c'è ancora)
+  if(!explore&&!touching){
     camBear=lerpAng(camBear,vh,1-Math.exp(-dt*2.5));
     const f=autoCam&&route&&!arrived?manFactor():0, k=1-Math.exp(-dt*2.2);
     if(f>0){inMan=true;manEnd=0}
