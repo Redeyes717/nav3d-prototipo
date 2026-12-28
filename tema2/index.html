@@ -2390,21 +2390,34 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
     pieces.length=0; pieces.push(...out);
   }
   { // seconda unione, tollerante: i riquadri della mappa tagliano i ponti in pezzi che si SOVRAPPONGONO per qualche metro
-    // (estremi non identici). Pezzi della stessa classe che proseguono nella stessa direzione entro 4 m diventano una sola linea.
+    // (estremi non identici). Pezzi della stessa classe che proseguono nella stessa direzione entro 2 m diventano una sola linea.
+    // Versione veloce: griglia di celle da 8 m (niente confronto di tutti con tutti), più unioni per giro, poi le linee vengono semplificate di nuovo.
     const toM=p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky];
     const dens=ln=>{const o=[ln[0]];for(let i=1;i<ln.length;i++){const a=ln[i-1],b=ln[i],A=toM(a),B=toM(b),k=Math.max(1,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/4));for(let j=1;j<=k;j++){const t=j/k;o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return o};
-    let list=pieces.map(p=>({cls:p.cls,W:p.W,ln:dens(p.ln)}));
-    const dirAt=(m,i)=>{const a=m[Math.max(0,i-2)],b=m[Math.min(m.length-1,i+2)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/L,(b[1]-a[1])/L]}; // direzione della linea in avanti
-    let merged=true, guard=0;
-    while(merged&&guard++<400){ merged=false;
-      outer: for(let ai=0;ai<list.length;ai++){ const A=list[ai], mA=A.ln.map(toM);
-        for(const atEnd of[true,false]){ const E=atEnd?mA[mA.length-1]:mA[0], dA=atEnd?dirAt(mA,mA.length-1):dirAt(mA,0).map(v=>-v); // direzione "verso fuori" dall'estremo
-          for(let bi=0;bi<list.length;bi++){ if(bi===ai) continue; const B=list[bi]; if(B.cls!==A.cls) continue; const mB=B.ln.map(toM);
-            let j=-1,best=2.2; for(let k=0;k<mB.length-1;k++){const a=mB[k],b=mB[k+1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,t=Math.max(0,Math.min(L,(E[0]-a[0])*ux+(E[1]-a[1])*uy)),dd=Math.hypot(a[0]+ux*t-E[0],a[1]+uy*t-E[1]); if(dd<best){best=dd;j=t<L/2?k:k+1}} if(j<0) continue; // entro 2 m dalla linea: stesso ponte, non la carreggiata accanto
-            const dB=dirAt(mB,j), dot=dB[0]*dA[0]+dB[1]*dA[1]; if(Math.abs(dot)<.82) continue; // incrocio, non continuazione
-            const tail=dot>0?B.ln.slice(j+1):B.ln.slice(0,j).reverse(); // parte di B che prosegue oltre l'estremo di A
-            A.ln=atEnd?A.ln.concat(tail):tail.reverse().concat(A.ln); list.splice(bi,1); merged=true; break outer } } } }
-    pieces.length=0; pieces.push(...list);
+    const list=pieces.map(p=>{const ln=dens(p.ln);return {cls:p.cls,W:p.W,ln,m:ln.map(toM),dead:false}});
+    const dirAt=(m,i)=>{const a=m[Math.max(0,i-2)],b=m[Math.min(m.length-1,i+2)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/L,(b[1]-a[1])/L]};
+    const CS=8, ck=(x,y)=>Math.floor(x/CS)+','+Math.floor(y/CS);
+    for(let pass=0;pass<12;pass++){
+      const G=new Map(); list.forEach((P,pi)=>{ if(P.dead) return; for(let k=0;k<P.m.length-1;k++){const a=P.m[k],b=P.m[k+1],key=ck((a[0]+b[0])/2,(a[1]+b[1])/2); let L=G.get(key); if(!L){L=[];G.set(key,L)} L.push(pi,k)} });
+      let merged=0;
+      for(let ai=0;ai<list.length;ai++){ const A=list[ai]; if(A.dead) continue;
+        for(const atEnd of[true,false]){ const mA=A.m, E=atEnd?mA[mA.length-1]:mA[0], dA=atEnd?dirAt(mA,mA.length-1):dirAt(mA,0).map(v=>-v);
+          const cx=Math.floor(E[0]/CS), cy=Math.floor(E[1]/CS); let bi=-1,j=-1,best=2.2;
+          for(let i=-1;i<=1;i++)for(let jj=-1;jj<=1;jj++){const L=G.get((cx+i)+','+(cy+jj)); if(!L) continue;
+            for(let n=0;n<L.length;n+=2){const pi=L[n],k=L[n+1]; if(pi===ai) continue; const B=list[pi]; if(B.dead||B.cls!==A.cls||k>=B.m.length-1) continue;
+              const a=B.m[k],b=B.m[k+1],Lg=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/Lg,uy=(b[1]-a[1])/Lg,t=Math.max(0,Math.min(Lg,(E[0]-a[0])*ux+(E[1]-a[1])*uy)),dd=Math.hypot(a[0]+ux*t-E[0],a[1]+uy*t-E[1]);
+              if(dd<best){best=dd;bi=pi;j=t<Lg/2?k:k+1}}}
+          if(bi<0) continue; const B=list[bi], dB=dirAt(B.m,j), dot=dB[0]*dA[0]+dB[1]*dA[1]; if(Math.abs(dot)<.82) continue; // incrocio, non continuazione
+          const tl=dot>0?B.ln.slice(j+1):B.ln.slice(0,j).reverse(), tm=dot>0?B.m.slice(j+1):B.m.slice(0,j).reverse();
+          if(atEnd){A.ln=A.ln.concat(tl);A.m=A.m.concat(tm)} else {A.ln=tl.reverse().concat(A.ln);A.m=tm.reverse().concat(A.m)}
+          B.dead=true; merged++ } }
+      if(!merged) break }
+    const simp=(ln,m)=>{ if(ln.length<3) return ln; const keep=new Uint8Array(ln.length); keep[0]=keep[ln.length-1]=1; const st=[[0,ln.length-1]];
+      while(st.length){const [i0,i1]=st.pop(); const a=m[i0],b=m[i1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1; let md=0,mi=-1;
+        for(let i=i0+1;i<i1;i++){const d=Math.abs((m[i][0]-a[0])*dy-(m[i][1]-a[1])*dx)/L; if(d>md){md=d;mi=i}}
+        if(md>.4&&mi>0){keep[mi]=1;st.push([i0,mi],[mi,i1])}}
+      return ln.filter((_,i)=>keep[i]) }; // di nuovo pochi vertici: meno geometria da disegnare
+    pieces.length=0; for(const P of list) if(!P.dead) pieces.push({cls:P.cls,W:P.W,ln:simp(P.ln,P.m)});
   }
   const segs=[], rails=[];
   // vicino al percorso (entro 300 m) il ponte è un modello 3D completo; altrove solo la ringhiera blu, molto più leggera
