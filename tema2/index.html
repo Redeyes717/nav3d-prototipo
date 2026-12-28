@@ -2284,11 +2284,16 @@ function smoothLine(pts,ll){
 }
 const sstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}; // salita/discesa morbida
 function connIndex(lines,tol=4){ // lines: array di array di punti [x,y] in metri
+  // "collegato" = l'estremo continua in un altro tratto quasi nella stessa direzione (pezzi tagliati dai riquadri);
+  // un ponte che ne incrocia un altro a un livello diverso NON conta, altrimenti resterebbe sospeso a mezz'aria
   const G=new Map(), cs=8, key=(x,y)=>Math.floor(x/cs)+','+Math.floor(y/cs);
-  lines.forEach((pts,li)=>{ for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.max(1,Math.ceil(L/4));
-    for(let j=0;j<=k;j++){const t=j/k,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,kk=key(x,y); if(!G.has(kk))G.set(kk,[]); G.get(kk).push([x,y,li])} } });
-  return (q,self)=>{ const cx=Math.floor(q[0]/cs),cy=Math.floor(q[1]/cs);
-    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const arr=G.get((cx+dx)+','+(cy+dy)); if(!arr) continue; for(const v of arr) if(v[2]!==self&&Math.hypot(v[0]-q[0],v[1]-q[1])<=tol) return true}
+  lines.forEach((pts,li)=>{ for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<.01) continue; const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,k=Math.max(1,Math.ceil(L/4));
+    for(let j=0;j<=k;j++){const t=j/k,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,kk=key(x,y); if(!G.has(kk))G.set(kk,[]); G.get(kk).push([x,y,li,ux,uy])} } });
+  return (q,self)=>{ const pts=lines[self]; let ux=0,uy=0; if(pts&&pts.length>1){ const atStart=q===pts[0], a=atStart?pts[0]:pts[pts.length-1]; let b=null;
+      for(let i=1;i<pts.length;i++){const c=atStart?pts[i]:pts[pts.length-1-i]; if(Math.hypot(c[0]-a[0],c[1]-a[1])>3){b=c;break}} if(b){const L=Math.hypot(b[0]-a[0],b[1]-a[1]);ux=(b[0]-a[0])/L;uy=(b[1]-a[1])/L} }
+    const cx=Math.floor(q[0]/cs),cy=Math.floor(q[1]/cs);
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const arr=G.get((cx+dx)+','+(cy+dy)); if(!arr) continue;
+      for(const v of arr) if(v[2]!==self&&Math.hypot(v[0]-q[0],v[1]-q[1])<=tol&&(!(ux||uy)||Math.abs(v[3]*ux+v[4]*uy)>.82)) return true}
     return false };
 }
 function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
