@@ -2388,6 +2388,23 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
       out.push({cls:pc.cls,W:pc.W,ln}) }
     pieces.length=0; pieces.push(...out);
   }
+  { // seconda unione, tollerante: i riquadri della mappa tagliano i ponti in pezzi che si SOVRAPPONGONO per qualche metro
+    // (estremi non identici). Pezzi della stessa classe che proseguono nella stessa direzione entro 4 m diventano una sola linea.
+    const toM=p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky];
+    const dens=ln=>{const o=[ln[0]];for(let i=1;i<ln.length;i++){const a=ln[i-1],b=ln[i],A=toM(a),B=toM(b),k=Math.max(1,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/4));for(let j=1;j<=k;j++){const t=j/k;o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return o};
+    let list=pieces.map(p=>({cls:p.cls,W:p.W,ln:dens(p.ln)}));
+    const dirAt=(m,i)=>{const a=m[Math.max(0,i-2)],b=m[Math.min(m.length-1,i+2)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/L,(b[1]-a[1])/L]}; // direzione della linea in avanti
+    let merged=true, guard=0;
+    while(merged&&guard++<400){ merged=false;
+      outer: for(let ai=0;ai<list.length;ai++){ const A=list[ai], mA=A.ln.map(toM);
+        for(const atEnd of[true,false]){ const E=atEnd?mA[mA.length-1]:mA[0], dA=atEnd?dirAt(mA,mA.length-1):dirAt(mA,0).map(v=>-v); // direzione "verso fuori" dall'estremo
+          for(let bi=0;bi<list.length;bi++){ if(bi===ai) continue; const B=list[bi]; if(B.cls!==A.cls) continue; const mB=B.ln.map(toM);
+            let j=-1,best=4; for(let k=0;k<mB.length;k++){const dd=Math.hypot(mB[k][0]-E[0],mB[k][1]-E[1]); if(dd<best){best=dd;j=k}} if(j<0) continue;
+            const dB=dirAt(mB,j), dot=dB[0]*dA[0]+dB[1]*dA[1]; if(Math.abs(dot)<.82) continue; // incrocio, non continuazione
+            const tail=dot>0?B.ln.slice(j+1):B.ln.slice(0,j).reverse(); // parte di B che prosegue oltre l'estremo di A
+            A.ln=atEnd?A.ln.concat(tail):tail.reverse().concat(A.ln); list.splice(bi,1); merged=true; break outer } } } }
+    pieces.length=0; pieces.push(...list);
+  }
   const segs=[], rails=[];
   // vicino al percorso (entro 300 m) il ponte è un modello 3D completo; altrove solo la ringhiera blu, molto più leggera
   const ref=[]; if(route){for(const q of route){const x=(q[0]-c[0])*kx,y=(q[1]-c[1])*ky; if(Math.abs(x)<R+350&&Math.abs(y)<R+350) ref.push([x,y])}} else ref.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
