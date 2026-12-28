@@ -867,13 +867,13 @@ function workRun(budget){ // esegue lavoro fino a "budget" ms
 }
 // qualità adattiva (delicata): interviene solo se gli FPS scendono sotto 12 per 2 s; riduce il raggio degli edifici a piccoli passi
 // (100% → 90% → 80% → 70% → 60%), le finestre si tolgono solo all'ultimo passo; risale quando si supera 16 FPS per 8 s
-const FPS_MIN=14, FPS_OK=16; // sotto 14 FPS: prima meno alberi, poi le case più lontane dal percorso; gli alberi spariscono solo dal livello 3
+const FPS_MIN=14, FPS_OK=18; // sotto 14 FPS: prima via gli alberi, poi le case più lontane dal percorso
 const QUAL={lv:0,f:1,win:true,ema:0,low:0,high:0};
 const QUAL_F=[1,1,.8,.65,.5,.4]; // livello 1: niente alberi; dal 2: case solo sempre più vicino al percorso
 function qualTick(frameMs,now){
   QUAL.ema=QUAL.ema?QUAL.ema*.9+frameMs*.1:frameMs; const fps=1000/QUAL.ema;
   if(fps<FPS_MIN){QUAL.high=0; if(!QUAL.low)QUAL.low=now; else if(now-QUAL.low>2000&&QUAL.lv<QUAL_F.length-1){QUAL.lv++;QUAL.low=0;qualApply()}}
-  else if(fps>FPS_OK){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>5000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
+  else if(fps>FPS_OK){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>8000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
   else {QUAL.low=0;QUAL.high=0}
 }
 function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; try{buildTrees(veh||map.getCenter().toArray(),400)}catch(e){} QUAL.win=QUAL.lv<QUAL_F.length-1; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
@@ -1800,8 +1800,7 @@ function vegSpacing(p){ // passo della griglia in metri: fitto nei boschi, rado 
 }
 function buildTrees(c,R){
   const src=map.getSource('trees'); if(!src) return;
-  const TF=(QUAL.lv===0?1:QUAL.lv===1?.45:.25)*(CAR?.5:1); // alberi ridotti, non tolti, quando la mappa rallenta; su CarPlay la metà
-  if(!treesOn||QUAL.lv>=3){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
+  if(!treesOn||QUAL.lv>=1){src.setData({type:'FeatureCollection',features:[]});if(T3.ready){for(const k in T3.meshes)T3.meshes[k].count=0;T3.shadow.count=0;map.triggerRepaint()}return}
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'landcover'}).concat(map.querySourceFeatures('openmaptiles',{sourceLayer:'landuse'}).filter(f=>/park|cemetery|grass/.test(f.properties.class||'')))}catch(e){}
   const kx=111320*Math.cos(rad(c[1])), ky=110540, cand=[], seen=new Set(); let budget=120000;
   // vegetazione in una fascia da 40 a 150 m dal percorso (senza percorso: attorno al veicolo); i tratti del percorso sono in celle da 50 m per un calcolo veloce
@@ -1842,11 +1841,11 @@ function buildTrees(c,R){
     }
   }
   cand.sort((a,b)=>a.dd-b.dd);
-  if(T3.ready){src.setData({type:'FeatureCollection',features:[]});t3Fill(c,cand.slice(0,Math.round(2400*TF)),kx,ky);return} // versione realistica
+  if(T3.ready){src.setData({type:'FeatureCollection',features:[]});t3Fill(c,cand.slice(0,2400),kx,ky);return} // versione realistica
   const F=[];
   const disc=(x,y,r,n=9)=>{const o=[];for(let i=0;i<n;i++){const a=i/n*Math.PI*2+.3;o.push([c[0]+(x+Math.cos(a)*r)/kx,c[1]+(y+Math.sin(a)*r)/ky])}o.push(o[0]);return o};
   const part=(x,y,r,b,h,s,n)=>F.push({type:'Feature',properties:{b,h,s},geometry:{type:'Polygon',coordinates:[disc(x,y,r,n)]}});
-  for(const q of cand.slice(0,Math.round(TREE_MAX*TF))){
+  for(const q of cand.slice(0,TREE_MAX)){
     const s=q.s;
       part(q.x,q.y,.35*s,0,1.3*s,'t',5);
       part(q.x,q.y,3.1*s,1.3*s,4.1*s,'o1',10);
@@ -2664,7 +2663,7 @@ const arrow=$('arrow'), compass=$('compass'), northSpan=$('northb').firstElement
 let lastFrameT=0, T0=0;
 function frame(t){
   // nessun limite agli FPS: a ogni fotogramma un piccolo pezzo dei calcoli pesanti (max 6 ms), mai blocchi lunghi
-  if(lastFrameT&&T0&&t-T0>10000&&(roundReady||t-T0>20000)) qualTick(Math.min(500,t-lastFrameT),t); // i rallentamenti dei primi 10 s (caricamento) non contano
+  if(lastFrameT) qualTick(Math.min(500,t-lastFrameT),t);
   if(!T0) T0=t; workRun(mapBusy()?Math.min(2,WORK.min):(t-T0<7000||!roundReady)?Math.max(WORK.min,14):WORK.min); lastFrameT=t;
   const dt=Math.min(.1,(t-last)/1000||0); last=t;
   if(mode==='sim'&&route){
