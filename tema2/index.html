@@ -146,6 +146,7 @@ body.day #sres .ic{background:#eef2fa;color:#1484ff}
 #hint{display:none!important;position:absolute;left:50%;transform:translateX(-50%);top:96px;font-size:12px;color:var(--mute);padding:6px 12px;border-radius:999px;white-space:nowrap}
 @media(max-width:600px){#turn .d{font-size:22px}.kv b{font-size:18px}#speed{display:none}#hint{display:none}#slim{top:calc(max(12px,env(safe-area-inset-top)) + 66px);right:14px;width:52px;height:52px;border-width:6px}#slim b{font-size:19px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#map,#map canvas{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
@@ -2905,12 +2906,23 @@ $('sq').onkeydown=e=>{
 };
 $('sres').onclick=e=>{const li=e.target.closest('li[data-i]');if(li)pickResult(+li.dataset.i)};
 
-map.on('click',e=>{ // scelta destinazione con conferma
-  pending=[e.lngLat.lng,e.lngLat.lat]; pendingLabel=null;
+function showPick(ll){ // punto scelto: spillo e pannello (Avvia, Simula, Salva, Annulla)
+  pending=[ll.lng,ll.lat]; pendingLabel=null;
+  if(EMBED) toApp({type:'longPress',lng:ll.lng,lat:ll.lat});
   map.getSource('pick').setData({type:'Feature',geometry:{type:'Point',coordinates:pending}});
   $('pkd').textContent=t('pick_dist',{d:fmtD(hav(veh,pending))});
   $('pick').hidden=false;
-});
+}
+let lpFired=0; map.on('click',e=>{ if(performance.now()-lpFired<700) return; showPick(e.lngLat) }); // tocco breve
+map.on('contextmenu',e=>{ lpFired=performance.now(); showPick(e.lngLat) }); // clic destro sul computer
+{ // pressione lunga col dito: 0,5 s quasi fermo → spillo, anche se il dito si è mosso di qualche pixel
+  const el=map.getCanvasContainer(); let lp=null;
+  el.addEventListener('pointerdown',e=>{ if(lp) clearTimeout(lp.t); if(TOUCH.size>1){lp=null;return}
+    const r=el.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+    lp={x:e.clientX,y:e.clientY,t:setTimeout(()=>{ if(!lp||TOUCH.size>1) return; lpFired=performance.now(); showPick(map.unproject([x,y])); lp=null },500)} },{passive:true});
+  el.addEventListener('pointermove',e=>{ if(lp&&Math.hypot(e.clientX-lp.x,e.clientY-lp.y)>12){clearTimeout(lp.t);lp=null} },{passive:true});
+  for(const ev of ['pointerup','pointercancel']) el.addEventListener(ev,()=>{ if(lp){clearTimeout(lp.t);lp=null} },{passive:true});
+}
 $('pkgo').onclick=async()=>{
   if(!pending) return; dest=pending; pending=null; $('pick').hidden=true; rememberDest(dest);
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
