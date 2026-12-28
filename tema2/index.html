@@ -2256,6 +2256,7 @@ function junctionBuild(at){
     for(const ln of lines){ const k=P.class+lvl+JSON.stringify(ln[0])+ln.length; if(seen.has(k)) continue; seen.add(k);
       const pts=ln.map(L2); if(!pts.some(q=>Math.hypot(q[0],q[1])<JV_R)) continue; segs.push({pts,ll:ln,W:DW,lvl}) } }
   if(!segs.some(s=>s.lvl>0)) return; // incrocio a raso: niente vista 3D
+  { const up=segs.filter(s=>s.lvl>0), isC=connIndex(up.map(s=>s.pts)); up.forEach((s,i)=>{ s.freeA=!isC(s.pts[0],i); s.freeB=!isC(s.pts[s.pts.length-1],i) }) } // pezzi tagliati dai riquadri: niente rampa a metà strada
   // estremi di un tratto sollevato: se non toccano un altro tratto sollevato, la rampa scende a terra in 60 m
   const ends=new Map(); const ek=q=>Math.round(q[0])+','+Math.round(q[1]);
   for(const s of segs) if(s.lvl>0) for(const q of[s.pts[0],s.pts[s.pts.length-1]]){const k=ek(q);ends.set(k,(ends.get(k)||0)+1)}
@@ -2282,6 +2283,14 @@ function smoothLine(pts,ll){
   return {pts:P,ll:Q};
 }
 const sstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}; // salita/discesa morbida
+function connIndex(lines,tol=4){ // lines: array di array di punti [x,y] in metri
+  const G=new Map(), cs=8, key=(x,y)=>Math.floor(x/cs)+','+Math.floor(y/cs);
+  lines.forEach((pts,li)=>{ for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.max(1,Math.ceil(L/4));
+    for(let j=0;j<=k;j++){const t=j/k,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,kk=key(x,y); if(!G.has(kk))G.set(kk,[]); G.get(kk).push([x,y,li])} } });
+  return (q,self)=>{ const cx=Math.floor(q[0]/cs),cy=Math.floor(q[1]/cs);
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const arr=G.get((cx+dx)+','+(cy+dy)); if(!arr) continue; for(const v of arr) if(v[2]!==self&&Math.hypot(v[0]-q[0],v[1]-q[1])<=tol) return true}
+    return false };
+}
 function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const TH=THREE;
   // stessa grafica della strada sulla mappa: piano col colore della strada (o del percorso), bordi col colore del contorno, spessore sottile, piloni snelli, ombra
@@ -2295,14 +2304,15 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   for(const s0 of segs){ if(s0.lvl===0) continue;
     const e0=ek(s0.pts[0]), e1=ek(s0.pts[s0.pts.length-1]), sm=smoothLine(s0.pts,s0.ll), s={...s0,pts:sm.pts,ll:sm.ll};
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
-    const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=(ends.get(e0)||0)<2, freeB=(ends.get(e1)||0)<2;
+    const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=s0.freeA!=null?s0.freeA:(ends.get(e0)||0)<2, freeB=s0.freeB!=null?s0.freeB:(ends.get(e1)||0)<2;
       return i=>{let h=s.lvl*JV_LV; if(freeA) h*=sstep(cum[i]/70); if(freeB) h*=sstep((Ltot-cum[i])/70); return h}})();
     const Z0=new Array(n).fill(0); if(terr){ // quota letta ogni ~18 m e interpolata: molte meno letture del rilievo
       const idx=[0]; for(let i=1;i<n-1;i++) if(cum[i]-cum[idx[idx.length-1]]>=18) idx.push(i); idx.push(n-1);
       const zz=idx.map(i=>{const e=map.queryTerrainElevation(s.ll[i]);return e==null?0:e+base});
       for(let k=0;k<idx.length-1;k++){const a=idx[k],b=idx[k+1];for(let i=a;i<=b;i++){const t=b>a?(cum[i]-cum[a])/((cum[b]-cum[a])||1):0;Z0[i]=zz[k]+(zz[k+1]-zz[k])*t}} }
     const Z=Z0.map((z,i)=>{let a=0,w=0;for(let k=-4;k<=4;k++){const q=Z0[i+k];if(q!=null){const ww=5-Math.abs(k);a+=q*ww;w+=ww}}return a/w}); // quota del terreno addolcita
-    const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
+    const rN=nearRoute?s.pts.map(q=>nearRoute(q)<9):null; // percorso su questo tratto, punto per punto (tollerante: le carreggiate OSM e il percorso non coincidono al metro)
+    const onR=!!rN&&rN.filter(Boolean).length>rN.length*.5;
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
       return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
     const w=s.W/2, bw=Math.max(.25,w*.22), cTop=onR?cRoute:cRoad, cw=Math.max(.12,(w-bw)*.22);
@@ -2311,9 +2321,10 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
       const L0=off(i,w,0),L1=off(i+1,w,0),R0=off(i,-w,0),R1=off(i+1,-w,0);
       const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
       const Li0=off(i,w-bw,0),Li1=off(i+1,w-bw,0),Ri0=off(i,-(w-bw),0),Ri1=off(i+1,-(w-bw),0);
-      quad(cTop,Li0,Ri0,Ri1,Li1);                              // piano: colore della strada, o del percorso se ci passi
+      const onQ=!!rN&&rN[i]&&rN[i+1];                          // il percorso passa su questo pezzo di impalcato
+      quad(onQ?cRoute:cRoad,Li0,Ri0,Ri1,Li1);                  // piano: colore del percorso dove ci passi (la linea blu a terra resterebbe nascosta sotto)
       quad(cCas,L0,Li0,Li1,L1); quad(cCas,Ri0,R0,R1,Ri1);      // bordi: colore del contorno della strada
-      if(onR){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
+      if(onQ){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
       quad(cCasSide,L0,L1,Lb1,Lb0); quad(cCasSide,R0,R1,Rb1,Rb0); // spessore sottile
       if(h0>.5||h1>.5){ // ombra sul terreno, nella direzione opposta al sole
         const q=(v,hh)=>[v[0]+sv[0]*hh,v[1]-sv[1]*hh,v[2]-hh-.3]; SH.push(...q(L0,h0),...q(R0,h0),...q(R1,h1),...q(L0,h0),...q(R1,h1),...q(L1,h1))}
@@ -2379,7 +2390,11 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
     if(!nearRef(pts)){rails.push({pts,ll:pc.ln,W:pc.W});continue}
     {let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(L<10){rails.push({pts,ll:pc.ln,W:pc.W});continue}} // ponticelli sotto i 10 m: solo ringhiera
-    segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03); return hm*sstep(Math.min(t,L-t)/r)}}) } // poco sopraelevato
+    segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,cls:pc.cls}) } // poco sopraelevato: altezza e rampe decise sotto, guardando i pezzi vicini
+  { const isC=connIndex(segs.map(s=>s.pts)), HC={motorway:3.2,trunk:3.2,primary:3,secondary:2.8,tertiary:2.6,minor:2.4,service:2,rail:3,transit:3};
+    segs.forEach((s,i)=>{ const cA=isC(s.pts[0],i), cB=isC(s.pts[s.pts.length-1],i);
+      s.H=(t,L)=>{ const hm=(cA||cB)?(HC[s.cls]||2.4):Math.min(3.2,1.2+L*.03), r=Math.min(40,L/2.5);
+        let k=1; if(!cA) k=Math.min(k,sstep(t/r)); if(!cB) k=Math.min(k,sstep((L-t)/r)); return hm*k } }) } // rampa solo agli estremi liberi: niente strade interrotte ai bordi dei riquadri
   BRG.origin=c;
   if(rails.length){ // ringhiera blu (corrimano + montanti) e fascia laterale, come prima
     const P=[],Cc=[], cPar=new TH.Color(day?'#3d8eff':'#4f8fe8'), cFas=new TH.Color(day?'#dfe4ec':'#2c3554');
