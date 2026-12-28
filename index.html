@@ -1414,16 +1414,16 @@ function clearRoute(){
 
 // ---------- esplorazione libera: pinch, trascina, ruota; tocca per la destinazione ----------
 let explore=false, lastTouch=0, recFrom=null, recT=1, pending=null;
-function startExplore(e){if(e&&e.originalEvent){explore=true;lastTouch=performance.now();$('recenter').hidden=false}}
+function startExplore(e){if(e&&e.originalEvent){if(!explore)toApp({type:'explore',on:true});explore=true;lastTouch=performance.now();$('recenter').hidden=false}}
 for(const ev of ['dragstart','zoomstart','rotatestart','pitchstart']) map.on(ev,startExplore);
 // dito sulla mappa: finché è appoggiato la camera smette di seguire la freccia, così il gesto non viene annullato al fotogramma successivo
 const TOUCH=new Set(); let touching=0; {const el=map.getCanvasContainer(), dn=e=>{TOUCH.add(e.pointerId);touching=TOUCH.size;lastTouch=performance.now()}, up=e=>{TOUCH.delete(e.pointerId);touching=TOUCH.size};
   el.addEventListener('pointerdown',dn,{passive:true}); for(const ev of ['pointerup','pointercancel','pointerleave']) el.addEventListener(ev,up,{passive:true});
-  el.addEventListener('wheel',()=>{if(!explore){explore=true;lastTouch=performance.now();const r=$('recenter');if(r)r.hidden=false}},{passive:true})}
+  el.addEventListener('wheel',()=>{if(!explore){toApp({type:'explore',on:true});explore=true;lastTouch=performance.now();const r=$('recenter');if(r)r.hidden=false}},{passive:true})}
 map.on('touchstart',()=>{if(explore)lastTouch=performance.now()});
 map.on('moveend',e=>{if(explore&&roundOn)scheduleBuild(250)});
 function recenter(){
-  if(!explore) return; explore=false; $('recenter').hidden=true; scheduleBuild(300);
+  if(!explore) return; explore=false; toApp({type:'explore',on:false}); $('recenter').hidden=true; scheduleBuild(300);
   recFrom=map.getCenter().toArray(); recT=0;
   camBear=map.getBearing(); camPitch=map.getPitch(); camZoom=map.getZoom();
 }
@@ -2873,6 +2873,8 @@ window.nav3d={ ready:false,
   camera(){ return {pitch,zoom,fov:+$('fov').value,arrow:embedArrow} }, // valori camera attuali della pagina
   state(){ return {d,total,arrived,onRoute,mode,veh,limit:SL.cur||null,car:CAR,screen:{w:innerWidth,h:innerHeight,dpr:devicePixelRatio,canvas:(()=>{try{const c=map.getCanvas();return c.width+'x'+c.height}catch(e){return ''}})()},lite:LITE,fps:QUAL.ema?Math.round(1000/QUAL.ema):0,qual:QUAL.lv,timing:Object.assign({},TIM)} },
   setLite(on){ LITE=!!on; treesOn=true; buildTrees(lastBuild||veh,700); QUAL.lv=LITE?QUAL_F.length-1:(CAR?1:0); qualApply(); carFps=LITE?20:(CAR?30:0); toApp({type:'lite',on:LITE}) },
+  recenter(){ try{ recenter() }catch(e){} return true }, // l'app (pulsante Ricentra) riporta la mappa sulla posizione
+  exploring(){ return !!explore },
   speedLimit(){ return SL.cur||null }, // limite della strada attuale (km/h) o null
   setSpeedCams(list){ return setAppCams(list) }, // [{id, lon, lat, maxspeed, dir}] autovelox dal catalogo dell'app (SpeedCams.world)
   setTurnZoom(z){ MAN_ZOOM_OUT=Math.max(0,Math.min(4,+z||0)); return MAN_ZOOM_OUT }, // zoom out alle svolte in livelli (0 = nessuno, 0,8 predefinito, 1 = inquadratura doppia); la camera resta verticale
