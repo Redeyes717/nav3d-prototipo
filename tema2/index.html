@@ -2256,7 +2256,6 @@ function junctionBuild(at){
     for(const ln of lines){ const k=P.class+lvl+JSON.stringify(ln[0])+ln.length; if(seen.has(k)) continue; seen.add(k);
       const pts=ln.map(L2); if(!pts.some(q=>Math.hypot(q[0],q[1])<JV_R)) continue; segs.push({pts,ll:ln,W:DW,lvl}) } }
   if(!segs.some(s=>s.lvl>0)) return; // incrocio a raso: niente vista 3D
-  { const up=segs.filter(s=>s.lvl>0), isC=connIndex(up.map(s=>s.pts)); up.forEach((s,i)=>{ s.freeA=!isC(s.pts[0],i); s.freeB=!isC(s.pts[s.pts.length-1],i) }) } // pezzi tagliati dai riquadri: niente rampa a metà strada
   // estremi di un tratto sollevato: se non toccano un altro tratto sollevato, la rampa scende a terra in 60 m
   const ends=new Map(); const ek=q=>Math.round(q[0])+','+Math.round(q[1]);
   for(const s of segs) if(s.lvl>0) for(const q of[s.pts[0],s.pts[s.pts.length-1]]){const k=ek(q);ends.set(k,(ends.get(k)||0)+1)}
@@ -2283,20 +2282,6 @@ function smoothLine(pts,ll){
   return {pts:P,ll:Q};
 }
 const sstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}; // salita/discesa morbida
-function connIndex(lines,tol=2){ // lines: array di array di punti [x,y] in metri
-  // "collegato" = l'estremo prosegue in un altro tratto quasi nella stessa direzione e praticamente sulla stessa linea (entro 2 m):
-  // sono i pezzi tagliati dai riquadri. Non contano i ponti che si incrociano né la carreggiata parallela dell'altro senso di marcia.
-  const G=new Map(), cs=10, key=(x,y)=>Math.floor(x/cs)+','+Math.floor(y/cs);
-  lines.forEach((pts,li)=>{ for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(L<.01) continue;
-    const sg=[a,b,li,(b[0]-a[0])/L,(b[1]-a[1])/L,L], x0=Math.floor((Math.min(a[0],b[0])-tol)/cs),x1=Math.floor((Math.max(a[0],b[0])+tol)/cs),y0=Math.floor((Math.min(a[1],b[1])-tol)/cs),y1=Math.floor((Math.max(a[1],b[1])+tol)/cs);
-    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const kk=x+','+y; if(!G.has(kk))G.set(kk,[]); G.get(kk).push(sg)} } });
-  return (q,self)=>{ const pts=lines[self]; let ux=0,uy=0; if(pts&&pts.length>1){ const atStart=q===pts[0], a=atStart?pts[0]:pts[pts.length-1]; let b=null;
-      for(let i=1;i<pts.length;i++){const c=atStart?pts[i]:pts[pts.length-1-i]; if(Math.hypot(c[0]-a[0],c[1]-a[1])>3){b=c;break}} if(b){const L=Math.hypot(b[0]-a[0],b[1]-a[1]);ux=(b[0]-a[0])/L;uy=(b[1]-a[1])/L} }
-    const arr=G.get(key(q[0],q[1])); if(!arr) return false;
-    for(const sg of arr){ if(sg[2]===self) continue; const a=sg[0], t=Math.max(0,Math.min(sg[5],(q[0]-a[0])*sg[3]+(q[1]-a[1])*sg[4]));
-      const d=Math.hypot(a[0]+sg[3]*t-q[0],a[1]+sg[4]*t-q[1]); if(d<=tol&&(!(ux||uy)||Math.abs(sg[3]*ux+sg[4]*uy)>.82)) return true }
-    return false };
-}
 function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const TH=THREE;
   // stessa grafica della strada sulla mappa: piano col colore della strada (o del percorso), bordi col colore del contorno, spessore sottile, piloni snelli, ombra
@@ -2310,15 +2295,14 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   for(const s0 of segs){ if(s0.lvl===0) continue;
     const e0=ek(s0.pts[0]), e1=ek(s0.pts[s0.pts.length-1]), sm=smoothLine(s0.pts,s0.ll), s={...s0,pts:sm.pts,ll:sm.ll};
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
-    const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=s0.freeA!=null?s0.freeA:(ends.get(e0)||0)<2, freeB=s0.freeB!=null?s0.freeB:(ends.get(e1)||0)<2;
+    const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=(ends.get(e0)||0)<2, freeB=(ends.get(e1)||0)<2;
       return i=>{let h=s.lvl*JV_LV; if(freeA) h*=sstep(cum[i]/70); if(freeB) h*=sstep((Ltot-cum[i])/70); return h}})();
     const Z0=new Array(n).fill(0); if(terr){ // quota letta ogni ~18 m e interpolata: molte meno letture del rilievo
       const idx=[0]; for(let i=1;i<n-1;i++) if(cum[i]-cum[idx[idx.length-1]]>=18) idx.push(i); idx.push(n-1);
       const zz=idx.map(i=>{const e=map.queryTerrainElevation(s.ll[i]);return e==null?0:e+base});
       for(let k=0;k<idx.length-1;k++){const a=idx[k],b=idx[k+1];for(let i=a;i<=b;i++){const t=b>a?(cum[i]-cum[a])/((cum[b]-cum[a])||1):0;Z0[i]=zz[k]+(zz[k+1]-zz[k])*t}} }
     const Z=Z0.map((z,i)=>{let a=0,w=0;for(let k=-4;k<=4;k++){const q=Z0[i+k];if(q!=null){const ww=5-Math.abs(k);a+=q*ww;w+=ww}}return a/w}); // quota del terreno addolcita
-    const rN=nearRoute?s.pts.map(q=>nearRoute(q)<9):null; // percorso su questo tratto, punto per punto (tollerante: le carreggiate OSM e il percorso non coincidono al metro)
-    const onR=!!rN&&rN.filter(Boolean).length>rN.length*.5;
+    const onR=nearRoute&&s.pts.filter((q,i)=>i%2===0).every(q=>nearRoute(q)<5);
     const off=(i,o,dz)=>{const a=s.pts[Math.max(0,i-1)],b=s.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
       return [s.pts[i][0]-dy/l*o,-(s.pts[i][1]+dx/l*o),Z[i]+H(i)+.35+dz]};
     const w=s.W/2, bw=Math.max(.25,w*.22), cTop=onR?cRoute:cRoad, cw=Math.max(.12,(w-bw)*.22);
@@ -2327,10 +2311,9 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
       const L0=off(i,w,0),L1=off(i+1,w,0),R0=off(i,-w,0),R1=off(i+1,-w,0);
       const Lb0=off(i,w,-TH_),Lb1=off(i+1,w,-TH_),Rb0=off(i,-w,-TH_),Rb1=off(i+1,-w,-TH_);
       const Li0=off(i,w-bw,0),Li1=off(i+1,w-bw,0),Ri0=off(i,-(w-bw),0),Ri1=off(i+1,-(w-bw),0);
-      const onQ=!!rN&&rN[i]&&rN[i+1];                          // il percorso passa su questo pezzo di impalcato
-      quad(onQ?cRoute:cRoad,Li0,Ri0,Ri1,Li1);                  // piano: colore del percorso dove ci passi (la linea blu a terra resterebbe nascosta sotto)
+      quad(cTop,Li0,Ri0,Ri1,Li1);                              // piano: colore della strada, o del percorso se ci passi
       quad(cCas,L0,Li0,Li1,L1); quad(cCas,Ri0,R0,R1,Ri1);      // bordi: colore del contorno della strada
-      if(onQ){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
+      if(onR){const a=off(i,cw,.02),b=off(i+1,cw,.02),c3=off(i+1,-cw,.02),d3=off(i,-cw,.02); quad(cRouteC,a,d3,c3,b)} // linea chiara al centro del percorso
       quad(cCasSide,L0,L1,Lb1,Lb0); quad(cCasSide,R0,R1,Rb1,Rb0); // spessore sottile
       if(h0>.5||h1>.5){ // ombra sul terreno, nella direzione opposta al sole
         const q=(v,hh)=>[v[0]+sv[0]*hh,v[1]-sv[1]*hh,v[2]-hh-.3]; SH.push(...q(L0,h0),...q(R0,h0),...q(R1,h1),...q(L0,h0),...q(R1,h1),...q(L1,h1))}
@@ -2389,36 +2372,6 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
       out.push({cls:pc.cls,W:pc.W,ln}) }
     pieces.length=0; pieces.push(...out);
   }
-  { // seconda unione, tollerante: i riquadri della mappa tagliano i ponti in pezzi che si SOVRAPPONGONO per qualche metro
-    // (estremi non identici). Pezzi della stessa classe che proseguono nella stessa direzione entro 2 m diventano una sola linea.
-    // Versione veloce: griglia di celle da 8 m (niente confronto di tutti con tutti), più unioni per giro, poi le linee vengono semplificate di nuovo.
-    const toM=p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky];
-    const dens=ln=>{const o=[ln[0]];for(let i=1;i<ln.length;i++){const a=ln[i-1],b=ln[i],A=toM(a),B=toM(b),k=Math.max(1,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/4));for(let j=1;j<=k;j++){const t=j/k;o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return o};
-    const list=pieces.map(p=>{const ln=dens(p.ln);return {cls:p.cls,W:p.W,ln,m:ln.map(toM),dead:false}});
-    const dirAt=(m,i)=>{const a=m[Math.max(0,i-2)],b=m[Math.min(m.length-1,i+2)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/L,(b[1]-a[1])/L]};
-    const CS=8, ck=(x,y)=>Math.floor(x/CS)+','+Math.floor(y/CS);
-    for(let pass=0;pass<12;pass++){
-      const G=new Map(); list.forEach((P,pi)=>{ if(P.dead) return; for(let k=0;k<P.m.length-1;k++){const a=P.m[k],b=P.m[k+1],key=ck((a[0]+b[0])/2,(a[1]+b[1])/2); let L=G.get(key); if(!L){L=[];G.set(key,L)} L.push(pi,k)} });
-      let merged=0;
-      for(let ai=0;ai<list.length;ai++){ const A=list[ai]; if(A.dead) continue;
-        for(const atEnd of[true,false]){ const mA=A.m, E=atEnd?mA[mA.length-1]:mA[0], dA=atEnd?dirAt(mA,mA.length-1):dirAt(mA,0).map(v=>-v);
-          const cx=Math.floor(E[0]/CS), cy=Math.floor(E[1]/CS); let bi=-1,j=-1,best=2.2;
-          for(let i=-1;i<=1;i++)for(let jj=-1;jj<=1;jj++){const L=G.get((cx+i)+','+(cy+jj)); if(!L) continue;
-            for(let n=0;n<L.length;n+=2){const pi=L[n],k=L[n+1]; if(pi===ai) continue; const B=list[pi]; if(B.dead||B.cls!==A.cls||k>=B.m.length-1) continue;
-              const a=B.m[k],b=B.m[k+1],Lg=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/Lg,uy=(b[1]-a[1])/Lg,t=Math.max(0,Math.min(Lg,(E[0]-a[0])*ux+(E[1]-a[1])*uy)),dd=Math.hypot(a[0]+ux*t-E[0],a[1]+uy*t-E[1]);
-              if(dd<best){best=dd;bi=pi;j=t<Lg/2?k:k+1}}}
-          if(bi<0) continue; const B=list[bi], dB=dirAt(B.m,j), dot=dB[0]*dA[0]+dB[1]*dA[1]; if(Math.abs(dot)<.82) continue; // incrocio, non continuazione
-          const tl=dot>0?B.ln.slice(j+1):B.ln.slice(0,j).reverse(), tm=dot>0?B.m.slice(j+1):B.m.slice(0,j).reverse();
-          if(atEnd){A.ln=A.ln.concat(tl);A.m=A.m.concat(tm)} else {A.ln=tl.reverse().concat(A.ln);A.m=tm.reverse().concat(A.m)}
-          B.dead=true; merged++ } }
-      if(!merged) break }
-    const simp=(ln,m)=>{ if(ln.length<3) return ln; const keep=new Uint8Array(ln.length); keep[0]=keep[ln.length-1]=1; const st=[[0,ln.length-1]];
-      while(st.length){const [i0,i1]=st.pop(); const a=m[i0],b=m[i1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1; let md=0,mi=-1;
-        for(let i=i0+1;i<i1;i++){const d=Math.abs((m[i][0]-a[0])*dy-(m[i][1]-a[1])*dx)/L; if(d>md){md=d;mi=i}}
-        if(md>.4&&mi>0){keep[mi]=1;st.push([i0,mi],[mi,i1])}}
-      return ln.filter((_,i)=>keep[i]) }; // di nuovo pochi vertici: meno geometria da disegnare
-    pieces.length=0; for(const P of list) if(!P.dead) pieces.push({cls:P.cls,W:P.W,ln:simp(P.ln,P.m)});
-  }
   const segs=[], rails=[];
   // vicino al percorso (entro 300 m) il ponte è un modello 3D completo; altrove solo la ringhiera blu, molto più leggera
   const ref=[]; if(route){for(const q of route){const x=(q[0]-c[0])*kx,y=(q[1]-c[1])*ky; if(Math.abs(x)<R+350&&Math.abs(y)<R+350) ref.push([x,y])}} else ref.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
@@ -2426,11 +2379,7 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
     if(!nearRef(pts)){rails.push({pts,ll:pc.ln,W:pc.W});continue}
     {let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(L<10){rails.push({pts,ll:pc.ln,W:pc.W});continue}} // ponticelli sotto i 10 m: solo ringhiera
-    segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,cls:pc.cls}) } // poco sopraelevato: altezza e rampe decise sotto, guardando i pezzi vicini
-  { const isC=connIndex(segs.map(s=>s.pts)), HC={motorway:3.2,trunk:3.2,primary:3,secondary:2.8,tertiary:2.6,minor:2.4,service:2,rail:3,transit:3};
-    segs.forEach((s,i)=>{ const cA=isC(s.pts[0],i), cB=isC(s.pts[s.pts.length-1],i);
-      s.H=(t,L)=>{ const hm=(cA||cB)?(HC[s.cls]||2.4):Math.min(3.2,1.2+L*.03), r=Math.min(40,L/2.5);
-        let k=1; if(!cA) k=Math.min(k,sstep(t/r)); if(!cB) k=Math.min(k,sstep((L-t)/r)); return hm*k } }) } // rampa solo agli estremi liberi: niente strade interrotte ai bordi dei riquadri
+    segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03); return hm*sstep(Math.min(t,L-t)/r)}}) } // poco sopraelevato
   BRG.origin=c;
   if(rails.length){ // ringhiera blu (corrimano + montanti) e fascia laterale, come prima
     const P=[],Cc=[], cPar=new TH.Color(day?'#3d8eff':'#4f8fe8'), cFas=new TH.Color(day?'#dfe4ec':'#2c3554');
