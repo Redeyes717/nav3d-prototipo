@@ -876,7 +876,7 @@ function qualTick(frameMs,now){
   else if(fps>FPS_OK){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>5000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
   else {QUAL.low=0;QUAL.high=0}
 }
-function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; try{buildTrees(veh||map.getCenter().toArray(),400)}catch(e){} QUAL.win=QUAL.lv<QUAL_F.length-1; PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
+function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; try{buildTrees(veh||map.getCenter().toArray(),400)}catch(e){} QUAL.win=true; // le finestre non si tolgono più: quando la mappa rallenta si accorcia solo la distanza a cui compaiono PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
   e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
@@ -1065,7 +1065,7 @@ function* buildRounded_(){
       }
       const dz=dzLL(toLL(outer,o,kx,ky));
       const tall=h-base>4&&!isHouse;
-      if(winOn&&QUAL.win&&roundReady&&Math.hypot(gx,gy)<WIN_R){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
+      if(winOn&&QUAL.win&&roundReady&&Math.hypot(gx,gy)<WIN_R*(QUAL.lv<3?1:QUAL.lv<5?.65:.45)){const cc=ringInfo(toLL(outer,o,kx,ky));addWindows(outer,o,kx,ky,base,h,area,L[4],o[0]*997+o[1]*1013,map.getTerrain()?map.queryTerrainElevation([cc.cx,cc.cy]):null)}
       { // tetto: sottile copertura colorata sulla sommità (sopra l'ultimo gradino per gli edifici alti)
         const rr=hash(o[0]*5.3+1,o[1]*4.1+9), ri=Math.floor(rr*ROOF_N)%ROOF_N, ring=tall?inset(outer,1.2):outer;
         L[6].push({type:'Feature',properties:{b:h,h:h+.18,r:ri,dz},geometry:{type:'Polygon',coordinates:[toLL(ring,o,kx,ky)]}});
