@@ -876,7 +876,7 @@ function qualTick(frameMs,now){
   else if(fps>FPS_OK){QUAL.low=0; if(!QUAL.high)QUAL.high=now; else if(now-QUAL.high>5000&&QUAL.lv>0){QUAL.lv--;QUAL.high=0;qualApply()}}
   else {QUAL.low=0;QUAL.high=0}
 }
-function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; try{buildTrees(veh||map.getCenter().toArray(),400)}catch(e){} QUAL.win=true; // le finestre non si tolgono più: quando la mappa rallenta si accorcia solo la distanza a cui compaiono PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
+function qualApply(){ QUAL.f=QUAL_F[QUAL.lv]; try{buildTrees(veh||map.getCenter().toArray(),400)}catch(e){} QUAL.win=true; /* le finestre non si tolgono più: quando la mappa rallenta si accorcia solo la distanza */ PERF.set('Qualità',QUAL.lv); scheduleBuild(0) }
 function perfShow(){ const e=$('perf'); if(!e) return; const f=PERF.frames, n=f.length;
   const fps=n>1?Math.round((n-1)*1000/(f[n-1]-f[0])):0; let worst=0; for(let i=1;i<n;i++) worst=Math.max(worst,f[i]-f[i-1]);
   e.innerHTML=`<b>${fps} FPS</b> · picco ${Math.round(worst)} ms<br>`+Object.entries(PERF.t).map(([k,v])=>`${k} ${v.toFixed(0)} ms`).join(' · ')+(typeof CULLST!=='undefined'&&CULLST.tot?`<br>Edifici nascosti ${CULLST.hid} su ${CULLST.tot}`:'') }
