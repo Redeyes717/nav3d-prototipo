@@ -2414,6 +2414,11 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   BRG.last=[c,R]; if(!BRG.ready) return; const TH=THREE;
   for(const m of BRG.meshes||[]){BRG.scene.remove(m);m.geometry.dispose()} BRG.meshes=[];
   let fs=[]; try{fs=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation',filter:['==',['get','brunnel'],'bridge']})}catch(e){}
+  { // da lontano MapLibre tiene anche riquadri a dettaglio più basso: lo stesso ponte arriva due volte, spezzato in punti diversi, e nascono i buchi.
+    // Tengo solo i pezzi del riquadro più dettagliato disponibile in quel punto.
+    const tz=f=>f._vectorTileFeature||{}; const T=new Set(); for(const f of fs){const v=tz(f); if(v._z!=null) T.add(v._z+'/'+v._x+'/'+v._y)}
+    const finer=(z,x,y)=>{for(let d=1;d<=6;d++){const n=1<<d; for(let i=0;i<n;i++)for(let j=0;j<n;j++) if(T.has((z+d)+'/'+(x*n+i)+'/'+(y*n+j))) return true; if(n>16) break} return false};
+    const memo=new Map(); fs=fs.filter(f=>{const v=tz(f); if(v._z==null) return true; const k=v._z+'/'+v._x+'/'+v._y; if(!memo.has(k)) memo.set(k,!finer(v._z,v._x,v._y)); return memo.get(k)}) }
   const kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day;
   // pezzi dello stesso ponte (riquadri, tratti OSM) uniti in un'unica linea, così la rampa è una sola
   const pieces=[], seen=new Set();
