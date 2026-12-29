@@ -2425,8 +2425,10 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
     for(const r of rails){ const Z=r.ll.map(p=>{if(!terr) return 0; const e=map.queryTerrainElevation(p); return e==null?0:e+base});
       for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy); if(l<.5) continue;
         for(const sd of[1,-1]){const ox=-dy/l*(r.W/2+.2)*sd, oy=dx/l*(r.W/2+.2)*sd;
+          // oltre 250 m i montanti ogni 2,2 m diventano un fitto rigato (effetto zebra): da lontano parapetto pieno, più leggero
+          if(Math.hypot((a[0]+b[0])/2,(a[1]+b[1])/2)>250){box(a[0]+ox,a[1]+oy,Z[i],b[0]+ox,b[1]+oy,Z[i+1],.18,1.16,cPar)} else {
           box(a[0]+ox,a[1]+oy,Z[i]+1,b[0]+ox,b[1]+oy,Z[i+1]+1,.18,.16,cPar);
-          for(let t=0;t<l;t+=2.2){const q=t/l;box(a[0]+dx*q+ox,a[1]+dy*q+oy,Z[i]+(Z[i+1]-Z[i])*q,a[0]+dx*q+ox+dx/l*.12,a[1]+dy*q+oy+dy/l*.12,Z[i]+(Z[i+1]-Z[i])*q,.12,1.05,cPar)}
+          for(let t=0;t<l;t+=2.2){const q=t/l;box(a[0]+dx*q+ox,a[1]+dy*q+oy,Z[i]+(Z[i+1]-Z[i])*q,a[0]+dx*q+ox+dx/l*.12,a[1]+dy*q+oy+dy/l*.12,Z[i]+(Z[i+1]-Z[i])*q,.12,1.05,cPar)} }
           const fx=-dy/l*(r.W/2+.38)*sd, fy=dx/l*(r.W/2+.38)*sd; box(a[0]+fx,a[1]+fy,Z[i]-1.3,b[0]+fx,b[1]+fy,Z[i+1]-1.3,.08,1.35,cFas)}}}
     const g=new TH.BufferGeometry();g.setAttribute('position',new TH.BufferAttribute(new Float32Array(P),3));g.setAttribute('color',new TH.BufferAttribute(new Float32Array(Cc),3));
     const m=new TH.Mesh(g,BRG.mFill);m.frustumCulled=false;BRG.scene.add(m);BRG.meshes.push(m);
