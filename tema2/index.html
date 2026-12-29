@@ -2306,6 +2306,11 @@ function junctionBuild(at){
     for(const s of segs) for(const e of[0,1]){ const q=e?s.pts[s.pts.length-1]:s.pts[0]; let hit=null;
       for(let i=-1;i<=1&&!hit;i++)for(let j=-1;j<=1&&!hit;j++){const L=cells.get((Math.floor(q[0]/2)+i)+','+(Math.floor(q[1]/2)+j)); if(L) for(const r of L) if(Math.hypot(r[0]-q[0],r[1]-q[1])<1.6){hit=r;break}}
       if(hit){q[0]=hit[0];q[1]=hit[1]} else {const k=ck(q); if(!cells.has(k)) cells.set(k,[]); cells.get(k).push(q)} } }
+  { // tratto a terra corto (meno di 90 m) con entrambi gli estremi su tratti sollevati: è il pezzo tra due ponti di un viadotto, lo sollevo anch'esso (niente gobbe)
+    const kk=q=>q[0].toFixed(2)+','+q[1].toFixed(2), up=new Set();
+    for(const s of segs) if(s.lvl>0){up.add(kk(s.pts[0]));up.add(kk(s.pts[s.pts.length-1]))}
+    for(const s of segs) if(s.lvl===0){let L=0;for(let i=1;i<s.pts.length;i++)L+=Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]);
+      if(L<90&&up.has(kk(s.pts[0]))&&up.has(kk(s.pts[s.pts.length-1]))) s.lvl=1} }
   if(!segs.some(s=>s.lvl>0)) return; // incrocio a raso: niente vista 3D
   // estremi di un tratto sollevato: se non toccano un altro tratto sollevato, la rampa scende a terra in 60 m
   const ends=new Map(); const ek=q=>Math.round(q[0])+','+Math.round(q[1]);
@@ -2447,6 +2452,23 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
         r=find(pc.cls,ln[0],done); if(r){done.add(r[0]); const q=r[1]?r[0].ln:r[0].ln.slice().reverse(); ln=q.slice(0,-1).concat(ln); grow=true}}
       out.push({cls:pc.cls,W:pc.W,ln}) }
     pieces.length=0; pieces.push(...out);
+  }
+  { // un viadotto lungo in OSM è spesso una serie di ponti separati da brevi tratti a terra: ognuno scendeva e risaliva (gobbe).
+    // Se la fine di un ponte e l'inizio del successivo distano meno di 80 m e proseguono nella stessa direzione, li unisco in un solo impalcato.
+    const KX=111320*Math.cos(rad(c[1])), KY=110540, P=q=>[q[0]*KX,q[1]*KY];
+    const head=(ln,end)=>{const a=P(end?ln[ln.length-1]:ln[0]); for(let i=1;i<ln.length;i++){const b=P(end?ln[ln.length-1-i]:ln[i]); const dx=a[0]-b[0],dy=a[1]-b[1],L=Math.hypot(dx,dy); if(L>12||i===ln.length-1) return L?[dx/L,dy/L]:null} return null};
+    let joined=true, guard=0;
+    while(joined&&guard++<6){ joined=false;
+      for(let i=0;i<pieces.length;i++){ const A=pieces[i]; if(!A) continue;
+        for(const ea of[1,0]){ const pa=P(ea?A.ln[A.ln.length-1]:A.ln[0]), ha=head(A.ln,ea); if(!ha) continue; let best=null;
+          for(let j=0;j<pieces.length;j++){ const B=pieces[j]; if(!B||j===i||B.cls!==A.cls) continue;
+            for(const eb of[0,1]){ const pb=P(eb?B.ln[B.ln.length-1]:B.ln[0]), dx=pb[0]-pa[0],dy=pb[1]-pa[1],D=Math.hypot(dx,dy); if(D<1||D>80) continue;
+              const hb=head(B.ln,eb); if(!hb) continue; const c1=(dx*ha[0]+dy*ha[1])/D, c2=-(hb[0]*ha[0]+hb[1]*ha[1]);
+              if(c1>.87&&c2>.87&&(!best||D<best.D)) best={j,eb,D} } }
+          if(best){ const B=pieces[best.j]; let q=best.eb?B.ln.slice().reverse():B.ln.slice(); // q parte dal punto vicino ad A
+            if(ea) A.ln=A.ln.concat(q); else A.ln=q.reverse().concat(A.ln);
+            pieces[best.j]=null; joined=true } } }
+      for(let i=pieces.length-1;i>=0;i--) if(!pieces[i]) pieces.splice(i,1) }
   }
   const segs=[], rails=[];
   // vicino al percorso (entro 300 m) il ponte è un modello 3D completo; altrove solo la ringhiera blu, molto più leggera
