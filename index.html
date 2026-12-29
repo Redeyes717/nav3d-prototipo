@@ -2458,7 +2458,9 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   // vicino al percorso (entro 300 m) il ponte è un modello 3D completo; altrove solo la ringhiera blu, molto più leggera
   const ref=[]; if(route){for(const q of route){const x=(q[0]-c[0])*kx,y=(q[1]-c[1])*ky; if(Math.abs(x)<R+350&&Math.abs(y)<R+350) ref.push([x,y])}} else ref.push([(veh[0]-c[0])*kx,(veh[1]-c[1])*ky]);
   // in esplorazione (mappa spostata a mano) il percorso non c'entra: modello 3D completo entro 600 m dal centro della mappa
-  const nearRef=explore?pts=>{for(const q of pts) if(Math.hypot(q[0],q[1])<600) return true; return false}:pts=>{for(let i=0;i<pts.length;i+=Math.max(1,Math.floor(pts.length/12))){const q=pts[i]; for(let j=0;j<ref.length;j++){const a=ref[j],b=ref[j+1]||a,dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L:0;t=t<0?0:t>1?1:t;if(Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy)<300) return true}} return false};
+  const nearC=pts=>{const RR=explore?600:(CAR?350:600); for(const q of pts) if(Math.hypot(q[0],q[1])<RR) return true; return false};
+  // anche in navigazione: modello 3D completo per tutti i ponti vicini alla freccia (prima solo quelli sul percorso; gli altri restavano ringhiere a terra e sembravano interrotti)
+  const nearRef=explore?nearC:pts=>{if(nearC(pts)) return true; for(let i=0;i<pts.length;i+=Math.max(1,Math.floor(pts.length/12))){const q=pts[i]; for(let j=0;j<ref.length;j++){const a=ref[j],b=ref[j+1]||a,dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L:0;t=t<0?0:t>1?1:t;if(Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy)<300) return true}} return false};
   for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
     if(!nearRef(pts)){rails.push({pts,ll:pc.ln,W:pc.W});continue}
     {let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(L<10){rails.push({pts,ll:pc.ln,W:pc.W});continue}} // ponticelli sotto i 10 m: solo ringhiera
