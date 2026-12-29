@@ -2381,11 +2381,16 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
   const tri=(col,...v)=>{for(const q of v){F.push(q[0],q[1],q[2]);FC.push(col.r,col.g,col.b)}};
   const quad=(col,a,b,c2,d2)=>tri(col,a,b,c2,a,c2,d2);
   const TH_=.45;
+  const NH=new Map(); if(ek) for(const s0 of segs) if(s0.lvl>0&&!s0.H) for(const q of[s0.pts[0],s0.pts[s0.pts.length-1]]){const k=ek(q),v=NH.get(k)||[0,0]; v[0]+=s0.lvl*JV_LV; v[1]++; NH.set(k,v)}
+  const nodeH=k=>{const v=NH.get(k); return v?v[0]/v[1]:0};
   for(const s0 of segs){ if(s0.lvl===0) continue;
     const e0=ek(s0.pts[0]), e1=ek(s0.pts[s0.pts.length-1]), sm=smoothLine(s0.pts,s0.ll), s={...s0,pts:sm.pts,ll:sm.ll};
     const n=s.pts.length, cum=[0]; for(let i=1;i<n;i++) cum[i]=cum[i-1]+Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]); const Ltot=cum[n-1]||1;
     const H=s.H?(i=>s.H(cum[i],Ltot)):(()=>{const freeA=(ends.get(e0)||0)<2, freeB=(ends.get(e1)||0)<2;
-      return i=>{let h=s.lvl*JV_LV; if(freeA) h*=sstep(cum[i]/70); if(freeB) h*=sstep((Ltot-cum[i])/70); return h}})();
+      // dove due tratti sollevati si toccano hanno la stessa quota (la media dei loro livelli): niente gradini né percorso spezzato.
+      // Ogni tratto passa dolcemente dalla sua quota a quella del nodo negli ultimi 70 m (o metà tratto, se è corto)
+      const hs=s.lvl*JV_LV, hA=freeA?0:nodeH(e0), hB=freeB?0:nodeH(e1), r=Math.min(70,Ltot/2)||1;
+      return i=>{const wA=1-sstep(cum[i]/r), wB=1-sstep((Ltot-cum[i])/r); return hs+(hA-hs)*wA+(hB-hs)*wB}})();
     const Z0=new Array(n).fill(0); if(terr){ // quota letta ogni ~18 m e interpolata: molte meno letture del rilievo
       const idx=[0]; for(let i=1;i<n-1;i++) if(cum[i]-cum[idx[idx.length-1]]>=18) idx.push(i); idx.push(n-1);
       const zz=idx.map(i=>{const e=map.queryTerrainElevation(s.ll[i]);return e==null?0:e+base});
