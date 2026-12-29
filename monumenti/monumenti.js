@@ -23,7 +23,13 @@ window.Monumenti=function(map,o){
     }catch(e){l.retry=performance.now()+20000;console.warn('monumento',l.i,e)}
     l.loading=false;busy--}
   // ---- adattamento dei modelli procedurali alla sagoma di OpenStreetMap: posizione, rotazione e scala ----
-  function fitHint(l){const f=l.fit,b=f.b*Math.PI/180;l.rot=[Math.sin(b),-Math.cos(b)];l.sc=[1,1];l.oc=[f.cx||0,f.cy||0];l.fitted=true}
+  // la sagoma del modello stesso (con 2 m di margine) nasconde anche gli edifici che prima lo simulavano
+  function ownRect(l){const f=l.fit,K=kx(l.p[1]),ex=[l.rot[0],-l.rot[1]],ey=[ex[1],-ex[0]],hx=f.L*l.sc[0]/2+2,hy=f.W*l.sc[1]/2+2;
+    const r=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([u,v])=>[l.p[0]+(u*hx*ex[0]+v*hy*ey[0])/K,l.p[1]+(u*hx*ex[1]+v*hy*ey[1])/KY]);
+    l.f=(l.f||[]).concat([r]);
+    l.fb=l.f.map(g=>{let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return b});
+    l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9])}
+  function fitHint(l){const f=l.fit,b=f.b*Math.PI/180;l.rot=[Math.sin(b),-Math.cos(b)];l.sc=[1,1];l.oc=[f.cx||0,f.cy||0];l.fitted=true;ownRect(l)}
   function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
     for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
     for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
@@ -43,7 +49,7 @@ window.Monumenti=function(map,o){
     const par=S.filter(q=>Math.abs(q.ex[0]*m.ex[0]+q.ex[1]*m.ex[1])>.96&&q.len>m.len*.4);let ex=m.ex,ey=[-ex[1],ex[0]],u0=1e9,u1=-1e9,vs=0,wt=0;
     for(const q of par){for(const c of[q.a,q.b]){const u=c[0]*ex[0]+c[1]*ex[1];u0=Math.min(u0,u);u1=Math.max(u1,u)}const v=((q.a[0]+q.b[0])/2)*ey[0]+((q.a[1]+q.b[1])/2)*ey[1];vs+=v*q.len;wt+=q.len}
     const v=vs/wt,uc=(u0+u1)/2,px=uc*ex[0]+v*ey[0],py=uc*ex[1]+v*ey[1];
-    l.rot=[ex[0],-ex[1]];l.sc=[Math.max(.8,Math.min(1.25,(u1-u0)/f.L)),1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;return true}
+    l.rot=[ex[0],-ex[1]];l.sc=[Math.max(.8,Math.min(1.25,(u1-u0)/f.L)),1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;ownRect(l);return true}
   function tryFit(l){
     if(l.fit.road)return fitRoad(l);
     const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
@@ -70,7 +76,7 @@ window.Monumenti=function(map,o){
     l.p=[l.p[0]+q.cx/K,l.p[1]+q.cy/KY];l.f=best.g.map(r=>r.r);
     l.fb=l.f.map(g=>{let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return b});
     l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9]);
-    l.fitted=true;return true}
+    l.fitted=true;ownRect(l);return true}
   async function tick(){
     if(!M.on||!window.DecompressionStream)return;const p=o.pos(),now=performance.now();if(!p)return;
     if(!idx){if(now<idxT)return;idxT=now+15000;try{idx=new Set((await(await fetch(url('zone.json'))).json()).map(z=>z.join('_')))}catch(e){return}}
