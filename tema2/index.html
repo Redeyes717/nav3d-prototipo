@@ -2999,7 +2999,7 @@ $('pkgo').onclick=async()=>{
   if(!pending) return; dest=pending; pending=null; $('pick').hidden=true; rememberDest(dest);
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
   msg(t('calc_route'),1500);
-  const from=mode==='gps'&&gps?gps.p:veh;
+  const from=mode==='gps'&&gps?gps.p:(simStart||veh); // in simulazione, se c'è lo spillo verde si parte da lì
   setRoute(await getRoute(from,dest)); dTarget=0; firstMatch=true; onRoute=true;
   if(mode==='sim'){playing=true;$('play').textContent=t('pause')}
   explore=true; recenter();
@@ -3008,7 +3008,7 @@ $('pksim').onclick=async()=>{
   if(!pending) return; dest=pending; pending=null; $('pick').hidden=true; rememberDest(dest);
   map.getSource('pick').setData({type:'FeatureCollection',features:[]});
   msg(t('calc_route'),1500);
-  setRoute(await getRoute(simStart||(mode==='gps'&&gps?gps.p:veh),dest)); startSim();
+  setRoute(await getRoute(simStart||veh,dest)); startSim(); // Simula: sempre dallo spillo verde se c'è, altrimenti dalla posizione della freccia
 };
 // partenza scelta per la simulazione (come nell'app): resta salvata su questo dispositivo finché non la togli
 let simStart=(()=>{try{const v=JSON.parse(localStorage.getItem('nav3d2-simstart')||'null');return Array.isArray(v)&&v.length===2?v:null}catch(e){return null}})();
