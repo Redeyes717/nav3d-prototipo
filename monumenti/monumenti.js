@@ -35,12 +35,15 @@ window.Monumenti=function(map,o){
     return best}
   // ponti: allineo il modello alla strada del ponte disegnata sulla mappa
   function fitRoad(l){const f=l.fit,K=kx(l.p[1]);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'})}catch(e){return false}
-    let best=null;for(const ft of F){const pr=ft.properties||{};if(pr.brunnel!=='bridge')continue;const g=ft.geometry,Ls=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
+    const S=[];for(const ft of F){const pr=ft.properties||{};if(pr.brunnel!=='bridge')continue;const g=ft.geometry,Ls=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
       for(const ln of Ls)for(let i=1;i<ln.length;i++){const a=[(ln[i-1][0]-l.p[0])*K,(ln[i-1][1]-l.p[1])*KY],b=[(ln[i][0]-l.p[0])*K,(ln[i][1]-l.p[1])*KY],dx=b[0]-a[0],dy=b[1]-a[1],w=dx*dx+dy*dy;if(w<4)continue;
-        const u=Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/w)),d=Math.hypot(a[0]+u*dx,a[1]+u*dy),len=Math.sqrt(w);if(d>45)continue;const sc=d-len*.5;
-        if(!best||sc<best.sc)best={sc,a,b,u,len}}}
-    if(!best)return false;const{a,b,u}=best,dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),ex=[dx/L,dy/L],px=a[0]+u*dx,py=a[1]+u*dy;
-    l.rot=[ex[0],-ex[1]];l.sc=[1,1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;return true}
+        const u=Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/w)),d=Math.hypot(a[0]+u*dx,a[1]+u*dy),len=Math.sqrt(w);if(d<=45)S.push({a,b,len,ex:[dx/len,dy/len]})}}
+    if(!S.length)return false;let m=S[0];for(const q of S)if(q.len>m.len)m=q;
+    // il ponte può avere più passaggi paralleli (ruga centrale e rive laterali): uso il centro di tutti
+    const par=S.filter(q=>Math.abs(q.ex[0]*m.ex[0]+q.ex[1]*m.ex[1])>.96&&q.len>m.len*.4);let ex=m.ex,ey=[-ex[1],ex[0]],u0=1e9,u1=-1e9,vs=0,wt=0;
+    for(const q of par){for(const c of[q.a,q.b]){const u=c[0]*ex[0]+c[1]*ex[1];u0=Math.min(u0,u);u1=Math.max(u1,u)}const v=((q.a[0]+q.b[0])/2)*ey[0]+((q.a[1]+q.b[1])/2)*ey[1];vs+=v*q.len;wt+=q.len}
+    const v=vs/wt,uc=(u0+u1)/2,px=uc*ex[0]+v*ey[0],py=uc*ex[1]+v*ey[1];
+    l.rot=[ex[0],-ex[1]];l.sc=[Math.max(.8,Math.min(1.25,(u1-u0)/f.L)),1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;return true}
   function tryFit(l){
     if(l.fit.road)return fitRoad(l);
     const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
