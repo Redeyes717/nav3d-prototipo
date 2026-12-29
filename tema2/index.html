@@ -2392,17 +2392,32 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   const kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day;
   // pezzi dello stesso ponte (riquadri, tratti OSM) uniti in un'unica linea, così la rampa è una sola
   const pieces=[], seen=new Set();
-  for(const f of fs){ const cls=f.properties.class, W=BRG_W[cls]; if(!W) continue;
+  // ogni riquadro della mappa contiene il ponte con un margine che sborda nei riquadri vicini: i pezzi si sovrappongono e non combaciano,
+  // così ognuno scendeva a terra con la sua rampa. Taglio ogni pezzo esattamente sul bordo del suo riquadro: i due pezzi finiscono nello stesso punto.
+  const tb=v=>{const n=2**v._z, y2l=y=>deg(Math.atan(Math.sinh(Math.PI*(1-2*y/n)))); return [v._x/n*360-180, y2l(v._y+1), (v._x+1)/n*360-180, y2l(v._y)]};
+  const clip=(ln,B)=>{const runs=[]; let cur=null;
+    for(let i=0;i<ln.length-1;i++){const p0=ln[i],p1=ln[i+1]; let t0=0,t1=1; const dx=p1[0]-p0[0],dy=p1[1]-p0[1]; let ok=true;
+      for(const [pp,qq] of [[-dx,p0[0]-B[0]],[dx,B[2]-p0[0]],[-dy,p0[1]-B[1]],[dy,B[3]-p0[1]]]){ if(pp===0){if(qq<0){ok=false;break}} else {const r=qq/pp; if(pp<0){if(r>t1){ok=false;break} if(r>t0)t0=r} else {if(r<t0){ok=false;break} if(r<t1)t1=r}}}
+      if(!ok){if(cur){runs.push(cur);cur=null} continue}
+      const A=[p0[0]+dx*t0,p0[1]+dy*t0], Bp=[p0[0]+dx*t1,p0[1]+dy*t1];
+      if(!cur) cur=[A]; cur.push(Bp); if(t1<1){runs.push(cur);cur=null}}
+    if(cur) runs.push(cur); return runs.filter(r=>r.length>1)};
+  for(const f of fs){ const cls=f.properties.class, W=BRG_W[cls]; if(!W) continue; const v=f._vectorTileFeature||{};
     const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
-    for(const ln of lines){ const k=cls+JSON.stringify(ln[0])+JSON.stringify(ln[ln.length-1]); if(seen.has(k)) continue; seen.add(k); pieces.push({cls,W,ln:ln.slice()}) } }
-  const key=p=>p[0].toFixed(6)+','+p[1].toFixed(6);
-  { // unione dei pezzi con un indice degli estremi (veloce anche con molti ponti)
-    const byEnd=new Map(), add=(k,pc)=>{if(!byEnd.has(k))byEnd.set(k,[]);byEnd.get(k).push(pc)};
-    for(const pc of pieces){add(pc.cls+key(pc.ln[0]),pc);add(pc.cls+key(pc.ln[pc.ln.length-1]),pc)}
+    for(const ln0 of lines){ const runs=v._z!=null?clip(ln0,tb(v)):[ln0];
+      for(const ln of runs){ const k=cls+JSON.stringify(ln[0])+JSON.stringify(ln[ln.length-1]); if(seen.has(k)) continue; seen.add(k); pieces.push({cls,W,ln:ln.slice()}) } } }
+  { // unione dei pezzi: estremi entro ~2 m (non più uguali al millesimo), con un indice a celle: resta veloce anche con molti ponti
+    const G=2e-5, cell=p=>Math.floor(p[0]/G)+','+Math.floor(p[1]/G), byEnd=new Map();
+    const add=(pc,end)=>{const p=end?pc.ln[pc.ln.length-1]:pc.ln[0], k=pc.cls+cell(p); if(!byEnd.has(k))byEnd.set(k,[]); byEnd.get(k).push(pc)};
+    for(const pc of pieces){add(pc,0);add(pc,1)}
+    const near=(a,b)=>Math.abs(a[0]-b[0])<2.2e-5&&Math.abs(a[1]-b[1])<1.8e-5;
+    const find=(cls,p,done)=>{const cx=Math.floor(p[0]/G),cy=Math.floor(p[1]/G); for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const L=byEnd.get(cls+(cx+i)+','+(cy+j)); if(!L) continue;
+      for(const q of L){ if(done.has(q)) continue; if(near(q.ln[0],p)) return [q,0]; if(near(q.ln[q.ln.length-1],p)) return [q,1] }} return null};
     const done=new Set(), out=[];
-    for(const pc of pieces){ if(done.has(pc)) continue; done.add(pc); let ln=pc.ln.slice(), grow=true;
-      while(grow){grow=false; for(const end of[0,1]){const k=pc.cls+key(end?ln[ln.length-1]:ln[0]); const nx=(byEnd.get(k)||[]).find(q=>!done.has(q)); if(!nx) continue; done.add(nx);
-        let q=nx.ln; if(end){ if(key(q[0])!==key(ln[ln.length-1])) q=q.slice().reverse(); ln=ln.concat(q.slice(1)) } else { if(key(q[q.length-1])!==key(ln[0])) q=q.slice().reverse(); ln=q.slice(0,-1).concat(ln) } grow=true}}
+    for(const pc of pieces){ if(done.has(pc)) continue; done.add(pc); let ln=pc.ln.slice(), grow=true, guard=0;
+      while(grow&&guard++<200){grow=false;
+        let r=find(pc.cls,ln[ln.length-1],done); if(r){done.add(r[0]); const q=r[1]?r[0].ln.slice().reverse():r[0].ln; ln=ln.concat(q.slice(1)); grow=true}
+        r=find(pc.cls,ln[0],done); if(r){done.add(r[0]); const q=r[1]?r[0].ln:r[0].ln.slice().reverse(); ln=q.slice(0,-1).concat(ln); grow=true}}
       out.push({cls:pc.cls,W:pc.W,ln}) }
     pieces.length=0; pieces.push(...out);
   }
@@ -2414,7 +2429,7 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   for(const pc of pieces){ const pts=pc.ln.map(p=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky]); if(!pts.some(q=>Math.abs(q[0])<R&&Math.abs(q[1])<R)) continue;
     if(!nearRef(pts)){rails.push({pts,ll:pc.ln,W:pc.W});continue}
     {let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); if(L<10){rails.push({pts,ll:pc.ln,W:pc.W});continue}} // ponticelli sotto i 10 m: solo ringhiera
-    segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03); return hm*sstep(Math.min(t,L-t)/r)}}) } // poco sopraelevato
+    {const dz=(segs.length%5)*.07; segs.push({pts,ll:pc.ln,W:deckW(),lvl:1,H:(t,L)=>{const r=Math.min(40,L/2.5), hm=Math.min(3.2,1.2+L*.03)+dz; return hm*sstep(Math.min(t,L-t)/r)}})} } // scarto di pochi cm tra impalcati sovrapposti: niente rigato (z-fighting) // poco sopraelevato
   BRG.origin=c;
   if(rails.length){ // ringhiera blu (corrimano + montanti) e fascia laterale, come prima
     const P=[],Cc=[], cPar=new TH.Color(day?'#3d8eff':'#4f8fe8'), cFas=new TH.Color(day?'#dfe4ec':'#2c3554');
