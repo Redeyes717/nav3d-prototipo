@@ -33,7 +33,16 @@ window.Monumenti=function(map,o){
       for(const p of H){const u=p[0]*ux+p[1]*uy,v=-p[0]*uy+p[1]*ux;u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
       const A=(u1-u0)*(v1-v0);if(!best||A<best.A){const cu=(u0+u1)/2,cv=(v0+v1)/2;best={A,ux,uy,lu:u1-u0,lv:v1-v0,cx:cu*ux-cv*uy,cy:cu*uy+cv*ux}}}
     return best}
+  // ponti: allineo il modello alla strada del ponte disegnata sulla mappa
+  function fitRoad(l){const f=l.fit,K=kx(l.p[1]);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'})}catch(e){return false}
+    let best=null;for(const ft of F){const pr=ft.properties||{};if(pr.brunnel!=='bridge')continue;const g=ft.geometry,Ls=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];
+      for(const ln of Ls)for(let i=1;i<ln.length;i++){const a=[(ln[i-1][0]-l.p[0])*K,(ln[i-1][1]-l.p[1])*KY],b=[(ln[i][0]-l.p[0])*K,(ln[i][1]-l.p[1])*KY],dx=b[0]-a[0],dy=b[1]-a[1],w=dx*dx+dy*dy;if(w<4)continue;
+        const u=Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/w)),d=Math.hypot(a[0]+u*dx,a[1]+u*dy),len=Math.sqrt(w);if(d>45)continue;const sc=d-len*.5;
+        if(!best||sc<best.sc)best={sc,a,b,u,len}}}
+    if(!best)return false;const{a,b,u}=best,dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),ex=[dx/L,dy/L],px=a[0]+u*dx,py=a[1]+u*dy;
+    l.rot=[ex[0],-ex[1]];l.sc=[1,1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;return true}
   function tryFit(l){
+    if(l.fit.road)return fitRoad(l);
     const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
     const rings=[];for(const ft of F){const g=ft.geometry,P=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
       for(const poly of P){const r=poly[0];if(!r||r.length<4)continue;const m=r.map(c=>[(c[0]-l.p[0])*K,(c[1]-l.p[1])*KY]);
