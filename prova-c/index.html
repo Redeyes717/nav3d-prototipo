@@ -2421,7 +2421,7 @@ function deckGeom(segs,day,terr,base,sv,nearRoute,ends,ek){
 }
 // vista 3D degli svincoli spenta: disegnava i cavalcavia una seconda volta, con gobbe e pezzi a mezz'aria, sopra i ponti normali.
 // I ponti normali (gli stessi dell'esplorazione) bastano e sono puliti. Per riaccenderla: JV_ON=true
-const JV_ON=false;
+const JV_ON=true; // prova C: vista svincoli riaccesa, con le correzioni (riquadro più dettagliato, taglio sul bordo, estremi uniti, tratti brevi sollevati)
 function junctionUpdate(){ // chiamata a ogni aggiornamento dei comandi: costruisce lo svincolo della manovra in arrivo
   if(!JV_ON||!JV.ready||!route||explore){JV.alpha=0;return}
   const at=mans.find(m=>m-d>-MAN_AFTER&&m-d<JV_FAR); // svincolo visibile già da lontano
