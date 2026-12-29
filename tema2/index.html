@@ -2384,8 +2384,11 @@ function bridgeFill(c,R){ // ponti con lo stesso modello 3D degli svincoli: ramp
   { // da lontano MapLibre tiene anche riquadri a dettaglio più basso: lo stesso ponte arriva due volte, spezzato in punti diversi, e nascono i buchi.
     // Tengo solo i pezzi del riquadro più dettagliato disponibile in quel punto.
     const tz=f=>f._vectorTileFeature||{}; const T=new Set(); for(const f of fs){const v=tz(f); if(v._z!=null) T.add(v._z+'/'+v._x+'/'+v._y)}
-    const finer=(z,x,y)=>{for(let d=1;d<=6;d++){const n=1<<d; for(let i=0;i<n;i++)for(let j=0;j<n;j++) if(T.has((z+d)+'/'+(x*n+i)+'/'+(y*n+j))) return true; if(n>16) break} return false};
-    const memo=new Map(); fs=fs.filter(f=>{const v=tz(f); if(v._z==null) return true; const k=v._z+'/'+v._x+'/'+v._y; if(!memo.has(k)) memo.set(k,!finer(v._z,v._x,v._y)); return memo.get(k)}) }
+    // scarto un pezzo solo se nel SUO punto c'è davvero un riquadro più dettagliato (un riquadro può essere coperto solo in parte dai figli)
+    const tile=(ll,z)=>{const n=2**z, s=Math.sin(rad(ll[1])); return [Math.floor((ll[0]+180)/360*n), Math.floor((.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n)]};
+    const finerAt=(z,ll)=>{for(let d=1;d<=4;d++){const t=tile(ll,z+d); if(T.has((z+d)+'/'+t[0]+'/'+t[1])) return true} return false};
+    fs=fs.filter(f=>{const v=tz(f); if(v._z==null) return true; const g=f.geometry, L=g.type==='LineString'?g.coordinates:g.type==='MultiLineString'?g.coordinates[0]:null; if(!L||!L.length) return true;
+      const m=L[Math.floor(L.length/2)]; return !finerAt(v._z,m)}) }
   const kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day;
   // pezzi dello stesso ponte (riquadri, tratti OSM) uniti in un'unica linea, così la rampa è una sola
   const pieces=[], seen=new Set();
