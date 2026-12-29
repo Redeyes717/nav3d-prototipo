@@ -2267,6 +2267,21 @@ function buildJunctionScene(){
   JV.mShadow=new TH.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0,depthWrite:false,visible:false}); // tema 2: senza ombre
   JV.ready=true;
 }
+// pezzi delle strade dai riquadri della mappa: da lontano MapLibre tiene anche riquadri meno dettagliati (stesse strade due volte)
+// e ogni riquadro sborda nei vicini. tileFinest tiene solo il riquadro più dettagliato in ogni punto, tileClipLines taglia sul bordo del riquadro.
+function tileFinest(fs){const tz=f=>f._vectorTileFeature||{}, T=new Set(); for(const f of fs){const v=tz(f); if(v._z!=null) T.add(v._z+'/'+v._x+'/'+v._y)}
+  const tile=(ll,z)=>{const n=2**z, s=Math.sin(rad(ll[1])); return [Math.floor((ll[0]+180)/360*n), Math.floor((.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n)]};
+  const finerAt=(z,ll)=>{for(let d=1;d<=4;d++){const t=tile(ll,z+d); if(T.has((z+d)+'/'+t[0]+'/'+t[1])) return true} return false};
+  return fs.filter(f=>{const v=tz(f); if(v._z==null) return true; const g=f.geometry, L=g.type==='LineString'?g.coordinates:g.type==='MultiLineString'?g.coordinates[0]:null; if(!L||!L.length) return true; return !finerAt(v._z,L[Math.floor(L.length/2)])})}
+function tileClipLines(f){const g=f.geometry, lines=g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[], v=f._vectorTileFeature||{};
+  if(v._z==null) return lines; const n=2**v._z, y2l=y=>deg(Math.atan(Math.sinh(Math.PI*(1-2*y/n)))), B=[v._x/n*360-180, y2l(v._y+1), (v._x+1)/n*360-180, y2l(v._y)], out=[];
+  for(const ln of lines){ let cur=null;
+    for(let i=0;i<ln.length-1;i++){const p0=ln[i],p1=ln[i+1]; let t0=0,t1=1; const dx=p1[0]-p0[0],dy=p1[1]-p0[1]; let ok=true;
+      for(const [pp,qq] of [[-dx,p0[0]-B[0]],[dx,B[2]-p0[0]],[-dy,p0[1]-B[1]],[dy,B[3]-p0[1]]]){ if(pp===0){if(qq<0){ok=false;break}} else {const r=qq/pp; if(pp<0){if(r>t1){ok=false;break} if(r>t0)t0=r} else {if(r<t0){ok=false;break} if(r<t1)t1=r}}}
+      if(!ok){if(cur){out.push(cur);cur=null} continue}
+      const A=[p0[0]+dx*t0,p0[1]+dy*t0], Bp=[p0[0]+dx*t1,p0[1]+dy*t1]; if(!cur) cur=[A]; cur.push(Bp); if(t1<1){out.push(cur);cur=null}}
+    if(cur) out.push(cur) }
+  return out.filter(r=>r.length>1)}
 function junctionBuild(at){
   const TH=THREE, c=ptAt(at), kx=111320*Math.cos(rad(c[1])), ky=110540, terr=!!map.getTerrain(), base=terr?(map.transform.elevation||0):0, day=C===THEMES.day;
   for(const m of JV.meshes||[]){JV.scene.remove(m);m.geometry.dispose()} JV.meshes=[]; JV.has=false; JV.origin=c;
@@ -2274,11 +2289,17 @@ function junctionBuild(at){
   const L2=(p)=>[(p[0]-c[0])*kx,(p[1]-c[1])*ky];
   // tratti di strada vicini alla manovra, con il loro livello (layer OSM; ponte senza layer = 1)
   const segs=[], seen=new Set(), DW=deckW();
+  // come per i ponti: solo i riquadri più dettagliati, pezzi tagliati sul bordo del riquadro ed estremi vicini fatti coincidere,
+  // così un cavalcavia diviso tra due riquadri resta sollevato invece di scendere a terra a metà
+  fs=tileFinest(fs);
   for(const f of fs){ const P=f.properties, W=JV_W[P.class]; if(!W||P.brunnel==='tunnel') continue;
     const lvl=Math.max(0,Math.min(3,+P.layer||(P.brunnel==='bridge'?1:0)));
-    const lines=f.geometry.type==='LineString'?[f.geometry.coordinates]:f.geometry.type==='MultiLineString'?f.geometry.coordinates:[];
-    for(const ln of lines){ const k=P.class+lvl+JSON.stringify(ln[0])+ln.length; if(seen.has(k)) continue; seen.add(k);
+    for(const ln of tileClipLines(f)){ const k=P.class+lvl+JSON.stringify(ln[0])+JSON.stringify(ln[ln.length-1]); if(seen.has(k)) continue; seen.add(k);
       const pts=ln.map(L2); if(!pts.some(q=>Math.hypot(q[0],q[1])<JV_R)) continue; segs.push({pts,ll:ln,W:DW,lvl}) } }
+  { const cells=new Map(), ck=q=>Math.floor(q[0]/2)+','+Math.floor(q[1]/2);
+    for(const s of segs) for(const e of[0,1]){ const q=e?s.pts[s.pts.length-1]:s.pts[0]; let hit=null;
+      for(let i=-1;i<=1&&!hit;i++)for(let j=-1;j<=1&&!hit;j++){const L=cells.get((Math.floor(q[0]/2)+i)+','+(Math.floor(q[1]/2)+j)); if(L) for(const r of L) if(Math.hypot(r[0]-q[0],r[1]-q[1])<1.6){hit=r;break}}
+      if(hit){q[0]=hit[0];q[1]=hit[1]} else {const k=ck(q); if(!cells.has(k)) cells.set(k,[]); cells.get(k).push(q)} } }
   if(!segs.some(s=>s.lvl>0)) return; // incrocio a raso: niente vista 3D
   // estremi di un tratto sollevato: se non toccano un altro tratto sollevato, la rampa scende a terra in 60 m
   const ends=new Map(); const ek=q=>Math.round(q[0])+','+Math.round(q[1]);
