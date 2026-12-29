@@ -12,6 +12,7 @@ window.Monumenti=function(map,o){
       for(const l of L){ // riquadro in gradi della sagoma, per scartare subito gli edifici lontani
         let b=[1e9,1e9,-1e9,-1e9];for(const g of l.f)for(const c of g){if(c[0]<b[0])b[0]=c[0];if(c[1]<b[1])b[1]=c[1];if(c[0]>b[2])b[2]=c[0];if(c[1]>b[3])b[3]=c[1]}l.b=b;
         l.fb=l.f.map(g=>{let q=[1e9,1e9,-1e9,-1e9];for(const c of g)q=[Math.min(q[0],c[0]),Math.min(q[1],c[1]),Math.max(q[2],c[0]),Math.max(q[3],c[1])];return q})}
+      for(const l of L)if(l.fit){l.fitN=0;if(!l.fit.on){fitHint(l)}}
       zones.set(k,L);M.list=[...zones.values()].flat()
     }catch(e){setTimeout(()=>zones.delete(k),20000)}}
   async function load(l,hi){
@@ -21,12 +22,50 @@ window.Monumenti=function(map,o){
       if(h[0]!==0x314e4f4d)throw Error('formato');l.next={b,nv:h[1],ni:h[2],big:h[3],s:new Float32Array(b,16,1)[0]};l.hi=hi;map.triggerRepaint()
     }catch(e){l.retry=performance.now()+20000;console.warn('monumento',l.i,e)}
     l.loading=false;busy--}
+  // ---- adattamento dei modelli procedurali alla sagoma di OpenStreetMap: posizione, rotazione e scala ----
+  function fitHint(l){const f=l.fit,b=f.b*Math.PI/180;l.rot=[Math.sin(b),-Math.cos(b)];l.sc=[1,1];l.oc=[f.cx||0,f.cy||0];l.fitted=true}
+  function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
+    for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+    for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+    up.pop();lo.pop();return lo.concat(up)}
+  function minRect(H){let best=null;for(let i=0;i<H.length;i++){const a=H[i],b=H[(i+1)%H.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<1e-6)continue;
+      const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L;let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;
+      for(const p of H){const u=p[0]*ux+p[1]*uy,v=-p[0]*uy+p[1]*ux;u0=Math.min(u0,u);u1=Math.max(u1,u);v0=Math.min(v0,v);v1=Math.max(v1,v)}
+      const A=(u1-u0)*(v1-v0);if(!best||A<best.A){const cu=(u0+u1)/2,cv=(v0+v1)/2;best={A,ux,uy,lu:u1-u0,lv:v1-v0,cx:cu*ux-cv*uy,cy:cu*uy+cv*ux}}}
+    return best}
+  function tryFit(l){
+    const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
+    const rings=[];for(const ft of F){const g=ft.geometry,P=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+      for(const poly of P){const r=poly[0];if(!r||r.length<4)continue;const m=r.map(c=>[(c[0]-l.p[0])*K,(c[1]-l.p[1])*KY]);
+        let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of m){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+        if(x1<-R||x0>R||y1<-R||y0>R)continue;rings.push({r,m,b:[x0,y0,x1,y1]})}}
+    if(!rings.length)return false;
+    // i riquadri della mappa tagliano gli edifici grandi: unisco i pezzi che hanno vertici in comune
+    const par=rings.map((_,i)=>i),fd=i=>par[i]===i?i:(par[i]=fd(par[i]));
+    for(let i=0;i<rings.length;i++)for(let j=i+1;j<rings.length;j++){const A=rings[i],B=rings[j];if(A.b[2]<B.b[0]-1||B.b[2]<A.b[0]-1||A.b[3]<B.b[1]-1||B.b[3]<A.b[1]-1)continue;
+      let n=0;for(const p of A.m){for(const q of B.m)if(Math.abs(p[0]-q[0])<.4&&Math.abs(p[1]-q[1])<.4){n++;break}if(n>1)break}if(n>1)par[fd(i)]=fd(j)}
+    const G=new Map();rings.forEach((r,i)=>{const k=fd(i);if(!G.has(k))G.set(k,[]);G.get(k).push(r)});
+    const Lm=Math.max(f.L,f.W),Wm=Math.min(f.L,f.W);let best=null;
+    for(const g of G.values()){const H=hull(g.flatMap(r=>r.m));if(H.length<3)continue;const q=minRect(H);if(!q)continue;
+      const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/120;
+      if(!best||sc<best.sc)best={sc,q,g}}
+    if(!best||best.sc>1.1)return false;
+    const q=best.q,long=q.lu>=q.lv?[q.ux,q.uy]:[-q.uy,q.ux];let cands=[Math.atan2(long[0],long[1])*180/Math.PI];
+    if(f.W>f.L)cands=[cands[0]+90];cands.push(cands[0]+180);if(Math.abs(f.L-f.W)<.15*Math.max(f.L,f.W))cands.push(cands[0]+90,cands[0]+270);
+    const dAng=(a,b)=>{const d=((a-b)%360+540)%360-180;return Math.abs(d)};let brg=cands[0];for(const c of cands)if(dAng(c,f.b)<dAng(brg,f.b))brg=c;
+    const br=brg*Math.PI/180,ex=[Math.sin(br),Math.cos(br)],alongX=Math.abs(ex[0]*q.ux+ex[1]*q.uy)>.7?q.lu:q.lv,alongY=alongX===q.lu?q.lv:q.lu;
+    const cl=v=>Math.max(.8,Math.min(1.25,v));l.rot=[ex[0],-ex[1]];l.sc=[cl(alongX/f.L),cl(alongY/f.W)];l.oc=[f.cx||0,f.cy||0];
+    l.p=[l.p[0]+q.cx/K,l.p[1]+q.cy/KY];l.f=best.g.map(r=>r.r);
+    l.fb=l.f.map(g=>{let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return b});
+    l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9]);
+    l.fitted=true;return true}
   async function tick(){
     if(!M.on||!window.DecompressionStream)return;const p=o.pos(),now=performance.now();if(!p)return;
     if(!idx){if(now<idxT)return;idxT=now+15000;try{idx=new Set((await(await fetch(url('zone.json'))).json()).map(z=>z.join('_')))}catch(e){return}}
     const dx=6000/kx(p[1]),dy=6000/KY;
     for(const x of new Set([Math.floor(p[0]-dx),Math.floor(p[0]+dx)]))for(const y of new Set([Math.floor(p[1]-dy),Math.floor(p[1]+dy)])){const k=x+'_'+y;if(idx.has(k)&&!zones.has(k))zone(k)}
     const c=[];for(const l of M.list){l.dist=Math.max(0,dist(l.p,p)-l.r);if(!l.loading&&!l.next&&now>=(l.retry||0)&&l.dist<NEAR&&(!l.gl||(l.d&&!l.hi&&l.dist<HI)))c.push(l)}
+    for(const l of M.list)if(l.fit&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!tryFit(l)&&++l.fitN>=12)fitHint(l);if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
     c.sort((a,b)=>a.dist-b.dist);for(const l of c){if(busy>2)break;load(l,!!l.d&&l.dist<HI)}}
   setInterval(()=>tick().catch(()=>{}),700);
   // l'edificio ring ([lng,lat]...) è già rappresentato da un modello pronto?
@@ -34,7 +73,7 @@ window.Monumenti=function(map,o){
     const ax=(a[0]-c[0])*K,ay=(a[1]-c[1])*KY,dx=(b[0]-a[0])*K,dy=(b[1]-a[1])*KY,w=dx*dx+dy*dy,u=w?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/w)):0;if(Math.hypot(ax+u*dx,ay+u*dy)<T)return true}return k};
   M.covers=ring=>{
     if(!M.on||!vis.length)return false;const o0=ring[0],pd=.00003;
-    for(const l of vis){const b=l.b;if(o0[0]<b[0]-.002||o0[0]>b[2]+.002||o0[1]<b[1]-.002||o0[1]>b[3]+.002)continue;
+    for(const l of vis){const b=l.b;if(!b||!l.f.length)continue;if(o0[0]<b[0]-.002||o0[0]>b[2]+.002||o0[1]<b[1]-.002||o0[1]>b[3]+.002)continue;
       for(let q=0;q<l.f.length;q++){const B=l.fb[q],n=ring.length;let k=0,bad=0;
         for(const v of ring){if(v[0]<B[0]-pd||v[0]>B[2]+pd||v[1]<B[1]-pd||v[1]>B[3]+pd||!inside(v,l.f[q],1.8)){if(++bad>n*.2)break}else k++}
         if(k>=n*.8)return true}}
@@ -54,9 +93,11 @@ window.Monumenti=function(map,o){
         if(l.next){const was=!!l.gl,g=l.next,v=gl.createBuffer(),i=gl.createBuffer(),hi=l.hi;free(gl,l);l.hi=hi;gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(g.b,20,g.nv*16),gl.STATIC_DRAW);
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(g.b,20+g.nv*16,g.ni*(g.big?4:2)),gl.STATIC_DRAW);l.gl={v,i,nv:g.nv,ni:g.ni,t:g.big?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,s:g.s};l.next=null;if(!was)ch=true}
         if(!l.gl)continue;if(l.dist>FAR){free(gl,l);ch=true;continue}
+        if(l.fit&&!l.fitted)continue;
         if(!set){set=true;const T=o.tint||[1,1,1];gl.useProgram(this.p);gl.uniform1f(this.u.n,o.night()?1:0);gl.uniform3f(this.u.t,T[0],T[1],T[2]);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.disable(gl.STENCIL_TEST)}
         const z=(map.getTerrain()&&map.queryTerrainElevation(l.g||l.p)||0)+(l.e||0),c=maplibregl.MercatorCoordinate.fromLngLat(l.p,0),s=c.meterInMercatorCoordinateUnits(),q=s*l.gl.s,F=new Float32Array(16);
-        for(let i=0;i<4;i++){F[i]=matrix[i]*q;F[4+i]=matrix[4+i]*q;F[8+i]=matrix[8+i]*q;F[12+i]=matrix[i]*c.x+matrix[4+i]*c.y+matrix[8+i]*z*s+matrix[12+i]}
+        const ro=l.rot||[1,0],S=l.sc||[1,1],O=l.oc||[0,0],cs=ro[0],sn=ro[1],ox=c.x+(cs*(-O[0]*S[0])-sn*(-O[1]*S[1]))*s,oy=c.y+(sn*(-O[0]*S[0])+cs*(-O[1]*S[1]))*s;
+        for(let i=0;i<4;i++){F[i]=(matrix[i]*cs+matrix[4+i]*sn)*q*S[0];F[4+i]=(-matrix[i]*sn+matrix[4+i]*cs)*q*S[1];F[8+i]=matrix[8+i]*q;F[12+i]=matrix[i]*ox+matrix[4+i]*oy+matrix[8+i]*z*s+matrix[12+i]}
         gl.uniformMatrix4fv(this.u.m,false,F);gl.bindBuffer(gl.ARRAY_BUFFER,l.gl.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,l.gl.i);
         const[a,d,k]=this.l,n=l.gl.nv;gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.SHORT,false,8,0);gl.enableVertexAttribArray(d);gl.vertexAttribPointer(d,3,gl.UNSIGNED_BYTE,true,4,n*8);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,3,gl.UNSIGNED_BYTE,true,4,n*12);
         gl.drawElements(gl.TRIANGLES,l.gl.ni,l.gl.t,0)}
