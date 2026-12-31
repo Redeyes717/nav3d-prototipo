@@ -72,7 +72,7 @@ window.Monumenti=function(map,o){
     l.tileP=Promise.all(ks.map(([a,b])=>loadTile(z,a,b))).then(A=>{l.tileF=A.flat()}).catch(e=>{console.warn('monumenti: riquadro',e);l.tileFail=true}).finally(()=>{l.tileP=null})}
   const CLAIM=new Map();
   // aggancio riuscito salvato sul dispositivo: la volta dopo (e con qualsiasi zoom) il modello torna esattamente lì
-  const FITK='nav3d-monfit-v2';let FITS={};try{FITS=JSON.parse(localStorage.getItem(FITK)||'{}')}catch(e){}
+  const FITK='nav3d-monfit-v3';let FITS={};try{FITS=JSON.parse(localStorage.getItem(FITK)||'{}')}catch(e){}
   function saveFit(l){try{FITS[l.i]={p:l.p,rot:l.rot,sc:l.sc,f:(l.fOwn||[]).slice(0,-1),h:l.fitH};localStorage.setItem(FITK,JSON.stringify(FITS))}catch(e){}}
   function useSaved(l){const v=FITS[l.i];if(!v||v.h!==fitHash(l))return false;l.p=v.p;l.rot=v.rot;l.sc=v.sc;l.f=v.f||[];l.oc=[l.fit.cx||0,l.fit.cy||0];l.fitted=true;ownRect(l);return true}
   function fitHash(l){return JSON.stringify([l.p0||l.p,l.fit.L,l.fit.W,l.fit.b])}
@@ -104,7 +104,7 @@ window.Monumenti=function(map,o){
       const ax=(f.away[0]-l.p[0])*K-q.cx, ay=(f.away[1]-l.p[1])*KY-q.cy; let bd=-1e9;
       for(const c of cands){const r=c*Math.PI/180, dt=-(Math.sin(r)*ax+Math.cos(r)*ay); if(dt>bd){bd=dt;brg=c}} }
     const br=brg*Math.PI/180,ex=[Math.sin(br),Math.cos(br)],alongX=Math.abs(ex[0]*q.ux+ex[1]*q.uy)>.7?q.lu:q.lv,alongY=alongX===q.lu?q.lv:q.lu;
-    const cl=v=>Math.max(.8,Math.min(1.25,v));l.rot=[ex[0],-ex[1]];l.sc=[cl(alongX/f.L),cl(alongY/f.W)];l.oc=[f.cx||0,f.cy||0];
+    const cl=v=>Math.max(.6,Math.min(1.6,v)); /* misure prese dalla sagoma della mappa */l.rot=[ex[0],-ex[1]];l.sc=[cl(alongX/f.L),cl(alongY/f.W)];l.oc=[f.cx||0,f.cy||0];
     l.p=[l.p[0]+q.cx/K,l.p[1]+q.cy/KY];l.f=best.g.map(r=>r.r);
     l.fb=l.f.map(g=>{let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return b});
     l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9]);
