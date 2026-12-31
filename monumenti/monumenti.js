@@ -12,7 +12,7 @@ window.Monumenti=function(map,o){
       for(const l of L){ // riquadro in gradi della sagoma, per scartare subito gli edifici lontani
         let b=[1e9,1e9,-1e9,-1e9];for(const g of l.f)for(const c of g){if(c[0]<b[0])b[0]=c[0];if(c[1]<b[1])b[1]=c[1];if(c[0]>b[2])b[2]=c[0];if(c[1]>b[3])b[3]=c[1]}l.b=b;
         l.fb=l.f.map(g=>{let q=[1e9,1e9,-1e9,-1e9];for(const c of g)q=[Math.min(q[0],c[0]),Math.min(q[1],c[1]),Math.max(q[2],c[0]),Math.max(q[3],c[1])];return q})}
-      for(const l of L)if(l.fit){l.fitN=0;if(!l.fit.on&&!l.fit.rel){fitHint(l)}}
+      for(const l of L)if(l.fit){l.fitN=0;l.p0=l.p.slice();l.fitH=fitHash(l);if(!l.fit.on&&!l.fit.rel){fitHint(l)}}
       zones.set(k,L);M.list=[...zones.values()].flat()
     }catch(e){setTimeout(()=>zones.delete(k),20000)}}
   async function load(l,hi){
@@ -58,14 +58,19 @@ window.Monumenti=function(map,o){
     const v=vs/wt,uc=(u0+u1)/2,px=uc*ex[0]+v*ey[0],py=uc*ex[1]+v*ey[1];
     l.rot=[ex[0],-ex[1]];l.sc=[Math.max(.8,Math.min(1.25,(u1-u0)/f.L)),1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;ownRect(l);return true}
   const CLAIM=new Map();
+  // aggancio riuscito salvato sul dispositivo: la volta dopo (e con qualsiasi zoom) il modello torna esattamente lì
+  const FITK='nav3d-monfit-v1';let FITS={};try{FITS=JSON.parse(localStorage.getItem(FITK)||'{}')}catch(e){}
+  function saveFit(l){try{FITS[l.i]={p:l.p,rot:l.rot,sc:l.sc,f:(l.fOwn||[]).slice(0,-1),h:l.fitH};localStorage.setItem(FITK,JSON.stringify(FITS))}catch(e){}}
+  function useSaved(l){const v=FITS[l.i];if(!v||v.h!==fitHash(l))return false;l.p=v.p;l.rot=v.rot;l.sc=v.sc;l.f=v.f||[];l.oc=[l.fit.cx||0,l.fit.cy||0];l.fitted=true;ownRect(l);return true}
+  function fitHash(l){return JSON.stringify([l.p0||l.p,l.fit.L,l.fit.W,l.fit.b])}
   function tryFit(l){
     if(l.fit.road)return fitRoad(l);
     const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
-    const rings=[];for(const ft of F){const g=ft.geometry,P=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+    const rings=[];for(const ft of F){const vz=(ft._vectorTileFeature||{})._z;if(vz!=null&&vz<14)continue;const g=ft.geometry,P=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
       for(const poly of P){const r=poly[0];if(!r||r.length<4)continue;const m=r.map(c=>[(c[0]-l.p[0])*K,(c[1]-l.p[1])*KY]);
         let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of m){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
         if(x1<-R||x0>R||y1<-R||y0>R)continue;rings.push({r,m,b:[x0,y0,x1,y1]})}}
-    if(!rings.length)return false;
+    if(!rings.length)return 'nodata'; /* nessun riquadro dettagliato qui: si riprova senza contare il tentativo */
     // i riquadri della mappa tagliano gli edifici grandi: unisco i pezzi che hanno vertici in comune
     const par=rings.map((_,i)=>i),fd=i=>par[i]===i?i:(par[i]=fd(par[i]));
     for(let i=0;i<rings.length;i++)for(let j=i+1;j<rings.length;j++){const A=rings[i],B=rings[j];if(A.b[2]<B.b[0]-1||B.b[2]<A.b[0]-1||A.b[3]<B.b[1]-1||B.b[3]<A.b[1]-1)continue;
@@ -74,7 +79,7 @@ window.Monumenti=function(map,o){
     const Lm=Math.max(f.L,f.W),Wm=Math.min(f.L,f.W);let best=null;
     for(const g of G.values()){const H=hull(g.flatMap(r=>r.m));if(H.length<3)continue;const q=minRect(H);if(!q)continue;
       const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/(f.dw||120); // dw: quanto conta la distanza dal punto indicato (più piccolo = più vicino)
-      const ck=Math.round(q.cx/K*1e5+l.p[0]*1e5)+','+Math.round(q.cy/KY*1e5+l.p[1]*1e5); if(CLAIM.has(ck)&&CLAIM.get(ck)!==l.i)continue; // edificio già preso da un altro modello vicino
+      const ck=Math.round(q.cx/K*1e5+l.p[0]*1e5)+','+Math.round(q.cy/KY*1e5+l.p[1]*1e5); if(CLAIM.has(ck)&&CLAIM.get(ck)!==l.i)continue;if(f.dw&&Math.hypot(q.cx,q.cy)>f.dw*2.5)continue; // edificio già preso da un altro modello vicino
       if(!best||sc<best.sc)best={sc,q,g,ck}}
     if(!best||best.sc>1.1)return false; CLAIM.set(best.ck,l.i);
     const q=best.q,long=q.lu>=q.lv?[q.ux,q.uy]:[-q.uy,q.ux];let cands=[Math.atan2(long[0],long[1])*180/Math.PI];
@@ -97,7 +102,7 @@ window.Monumenti=function(map,o){
     const c=[];for(const l of M.list){l.dist=Math.max(0,dist(l.p,p)-l.r);if(!l.loading&&!l.next&&now>=(l.retry||0)&&l.dist<NEAR&&(!l.gl||(l.d&&!l.hi&&l.dist<HI)))c.push(l)}
     for(const l of M.list)if(l.fit&&l.fit.rel&&!l.fitted){ // posizione relativa a un altro modello (es. le sale dell'Auditorium rispetto a Santa Cecilia): parte quando quello è sistemato
       const A=M.list.find(o=>o.i===l.fit.rel.to); if(A&&A.fitted){l.p=[A.p[0]+l.fit.rel.e/kx(A.p[1]),A.p[1]+l.fit.rel.n/KY];fitHint(l);o.onChange&&o.onChange();map.triggerRepaint()}}
-    for(const l of M.list)if(l.fit&&!l.fit.rel&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!tryFit(l)&&++l.fitN>=(l.fit.dw?3:12))fitHint(l); /* con posizione nota (dw): dopo pochi tentativi resta dove indicato */if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
+    for(const l of M.list)if(l.fit&&!l.fit.rel&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!useSaved(l)){const r=tryFit(l);if(r===true)saveFit(l);else if(r!=='nodata'&&++l.fitN>=(l.fit.dw?3:12))fitHint(l)} /* con posizione nota (dw): dopo pochi tentativi resta dove indicato */if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
     c.sort((a,b)=>a.dist-b.dist);for(const l of c){if(busy>2)break;load(l,!!l.d&&l.dist<HI)}}
   setInterval(()=>tick().catch(()=>{}),700);
   // l'edificio ring ([lng,lat]...) è già rappresentato da un modello pronto?
