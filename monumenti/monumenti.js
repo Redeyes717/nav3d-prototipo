@@ -12,7 +12,7 @@ window.Monumenti=function(map,o){
       for(const l of L){ // riquadro in gradi della sagoma, per scartare subito gli edifici lontani
         let b=[1e9,1e9,-1e9,-1e9];for(const g of l.f)for(const c of g){if(c[0]<b[0])b[0]=c[0];if(c[1]<b[1])b[1]=c[1];if(c[0]>b[2])b[2]=c[0];if(c[1]>b[3])b[3]=c[1]}l.b=b;
         l.fb=l.f.map(g=>{let q=[1e9,1e9,-1e9,-1e9];for(const c of g)q=[Math.min(q[0],c[0]),Math.min(q[1],c[1]),Math.max(q[2],c[0]),Math.max(q[3],c[1])];return q})}
-      for(const l of L)if(l.fit){l.fitN=0;if(!l.fit.on){fitHint(l)}}
+      for(const l of L)if(l.fit){l.fitN=0;if(!l.fit.on&&!l.fit.rel){fitHint(l)}}
       zones.set(k,L);M.list=[...zones.values()].flat()
     }catch(e){setTimeout(()=>zones.delete(k),20000)}}
   async function load(l,hi){
@@ -95,7 +95,9 @@ window.Monumenti=function(map,o){
     const dx=6000/kx(p[1]),dy=6000/KY;
     for(const x of new Set([Math.floor(p[0]-dx),Math.floor(p[0]+dx)]))for(const y of new Set([Math.floor(p[1]-dy),Math.floor(p[1]+dy)])){const k=x+'_'+y;if(idx.has(k)&&!zones.has(k))zone(k)}
     const c=[];for(const l of M.list){l.dist=Math.max(0,dist(l.p,p)-l.r);if(!l.loading&&!l.next&&now>=(l.retry||0)&&l.dist<NEAR&&(!l.gl||(l.d&&!l.hi&&l.dist<HI)))c.push(l)}
-    for(const l of M.list)if(l.fit&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!tryFit(l)&&++l.fitN>=(l.fit.dw?3:12))fitHint(l); /* con posizione nota (dw): dopo pochi tentativi resta dove indicato */if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
+    for(const l of M.list)if(l.fit&&l.fit.rel&&!l.fitted){ // posizione relativa a un altro modello (es. le sale dell'Auditorium rispetto a Santa Cecilia): parte quando quello è sistemato
+      const A=M.list.find(o=>o.i===l.fit.rel.to); if(A&&A.fitted){l.p=[A.p[0]+l.fit.rel.e/kx(A.p[1]),A.p[1]+l.fit.rel.n/KY];fitHint(l);o.onChange&&o.onChange();map.triggerRepaint()}}
+    for(const l of M.list)if(l.fit&&!l.fit.rel&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!tryFit(l)&&++l.fitN>=(l.fit.dw?3:12))fitHint(l); /* con posizione nota (dw): dopo pochi tentativi resta dove indicato */if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
     c.sort((a,b)=>a.dist-b.dist);for(const l of c){if(busy>2)break;load(l,!!l.d&&l.dist<HI)}}
   setInterval(()=>tick().catch(()=>{}),700);
   // l'edificio ring ([lng,lat]...) è già rappresentato da un modello pronto?
