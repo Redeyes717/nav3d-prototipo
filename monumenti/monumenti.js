@@ -26,7 +26,14 @@ window.Monumenti=function(map,o){
   // la sagoma del modello stesso (con 2 m di margine) nasconde anche gli edifici che prima lo simulavano
   function ownRect(l){const f=l.fit,K=kx(l.p[1]),ex=[l.rot[0],-l.rot[1]],ey=[ex[1],-ex[0]],hx=f.L*l.sc[0]/2+2,hy=f.W*l.sc[1]/2+2;
     const r=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([u,v])=>[l.p[0]+(u*hx*ex[0]+v*hy*ey[0])/K,l.p[1]+(u*hx*ex[1]+v*hy*ey[1])/KY]);
-    l.f=(l.f||[]).concat([r]);
+    l.f=(l.f||[]).concat([r]); l.rect=r; l.fOwn=l.f.slice(); setBounds(l);
+    if(f.group){ // gruppo di edifici (es. le tre sale dell'Auditorium): si nasconde anche tutto ciò che sta tra loro (foyer, corpi di collegamento)
+      const G=M.list.filter(o=>o.fit&&o.fit.group===f.group&&o.fitted&&o.rect); if(G.length<2) return;
+      const pts=G.flatMap(o=>o.rect.slice(0,4)); const H=hull(pts); if(H.length<3) return;
+      const cx=H.reduce((a,q)=>a+q[0],0)/H.length, cy=H.reduce((a,q)=>a+q[1],0)/H.length;
+      const ring=H.map(q=>{const dx=(q[0]-cx)*K, dy=(q[1]-cy)*KY, d=Math.hypot(dx,dy)||1, e=(d+8)/d; return [cx+dx*e/K, cy+dy*e/KY]}); ring.push(ring[0]);
+      for(const o of G){ o.f=o.fOwn.concat([ring]); setBounds(o) } } }
+  function setBounds(l){
     l.fb=l.f.map(g=>{let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return b});
     l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9])}
   function fitHint(l){const f=l.fit,b=f.b*Math.PI/180;l.rot=[Math.sin(b),-Math.cos(b)];l.sc=[1,1];l.oc=[f.cx||0,f.cy||0];l.fitted=true;ownRect(l)}
