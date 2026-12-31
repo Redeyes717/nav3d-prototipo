@@ -73,7 +73,7 @@ window.Monumenti=function(map,o){
     const G=new Map();rings.forEach((r,i)=>{const k=fd(i);if(!G.has(k))G.set(k,[]);G.get(k).push(r)});
     const Lm=Math.max(f.L,f.W),Wm=Math.min(f.L,f.W);let best=null;
     for(const g of G.values()){const H=hull(g.flatMap(r=>r.m));if(H.length<3)continue;const q=minRect(H);if(!q)continue;
-      const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/120;
+      const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/(f.dw||120); // dw: quanto conta la distanza dal punto indicato (più piccolo = più vicino)
       const ck=Math.round(q.cx/K*1e5+l.p[0]*1e5)+','+Math.round(q.cy/KY*1e5+l.p[1]*1e5); if(CLAIM.has(ck)&&CLAIM.get(ck)!==l.i)continue; // edificio già preso da un altro modello vicino
       if(!best||sc<best.sc)best={sc,q,g,ck}}
     if(!best||best.sc>1.1)return false; CLAIM.set(best.ck,l.i);
