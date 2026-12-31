@@ -1,0 +1,19 @@
+name: sagome monumenti
+on:
+  push:
+    paths: ['tools/sagome.py', 'tools/sagome-richiesta.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sagome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/sagome.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add monumenti/sagome.json
+          git commit -m "Sagome OSM dei monumenti aggiornate" || exit 0
+          git pull --rebase && git push
