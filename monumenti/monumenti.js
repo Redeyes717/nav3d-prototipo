@@ -13,6 +13,10 @@ window.Monumenti=function(map,o){
         let b=[1e9,1e9,-1e9,-1e9];for(const g of l.f)for(const c of g){if(c[0]<b[0])b[0]=c[0];if(c[1]<b[1])b[1]=c[1];if(c[0]>b[2])b[2]=c[0];if(c[1]>b[3])b[3]=c[1]}l.b=b;
         l.fb=l.f.map(g=>{let q=[1e9,1e9,-1e9,-1e9];for(const c of g)q=[Math.min(q[0],c[0]),Math.min(q[1],c[1]),Math.max(q[2],c[0]),Math.max(q[3],c[1])];return q})}
       for(const l of L)if(l.fit){l.fitN=0;l.p0=l.p.slice();l.fitH=fitHash(l);if(!l.fit.on&&!l.fit.rel){fitHint(l)}}
+      /* posizione fissa calcolata dalla sagoma di OpenStreetMap (monumenti/sagome.json): uguale con qualsiasi zoom, niente calcoli sul dispositivo */
+      zones.set(k,L);M.list=[...zones.values()].flat();
+      for(const l of L)if(l.fit&&l.fit.fix){const x=l.fit.fix;l.p=x.p.slice();l.rot=x.rot;l.sc=x.sc;l.oc=[l.fit.cx||0,l.fit.cy||0];l.f=x.f.slice();l.fitted=true;l.fixed=true}
+      for(const l of L)if(l.fixed)ownRect(l);
       zones.set(k,L);M.list=[...zones.values()].flat()
     }catch(e){setTimeout(()=>zones.delete(k),20000)}}
   async function load(l,hi){
@@ -164,7 +168,7 @@ window.Monumenti=function(map,o){
   let FIDX=null;const FZ=new Map(),FBASE=new Map();
   const fIdx=()=>FIDX||(FIDX=fetch(url('zone.json')).then(r=>r.json()).then(a=>new Set(a.map(z=>z.join('_')))).catch(()=>(FIDX=null,new Set())));
   const fZone=k=>FZ.get(k)||(FZ.set(k,fetch(url('zone/'+k+'.json')).then(r=>r.json()).then(L=>L.map(l=>{
-    let R=(l.f||[]).filter(g=>g.length>3);const K=kx(l.p[1]);
+    let R=((l.fit&&l.fit.fix&&l.fit.fix.f)||l.f||[]).filter(g=>g.length>3);const K=kx(l.p[1]);
     if(!R.length){const rr=l.fit?Math.max(l.fit.L,l.fit.W)*.55:Math.min(l.r,60)*.7;R=[Array.from({length:25},(_,i)=>{const a=i/24*2*Math.PI;return[l.p[0]+rr*Math.cos(a)/K,l.p[1]+rr*Math.sin(a)/KY]})]}
     let b=[1e9,1e9,-1e9,-1e9];for(const g of R)for(const c of g){b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]}
     return{i:l.i,p:l.p,R,b}})).catch(()=>[])),FZ.get(k));
