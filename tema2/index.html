@@ -757,7 +757,7 @@ function shadowFromLL(coords,b,h,sv){ // per poligoni già in lng/lat (monumenti
 // ---------- edifici arrotondati + altezze simulate ----------
 const RB=['rb0','rb1','rb2','rbt'];
 const NEAR_M=22, GLASS=.4; // edifici entro ~22 m dal percorso: opacità 40% (trasparenza 60%)
-let pitchOn=true, roundOn=true, lastBuild=null, buildT=0, winOn=true, ovtLayer=null, bldSrc='osm';
+let pitchOn=true, roundOn=true, lastBuild=null, DETAIL_LOW=false, buildT=0, winOn=true, ovtLayer=null, bldSrc='osm';
 // ---------- edifici Overture Maps (OSM + Microsoft + Google + Esri), archivio PMTiles letto a pezzi ----------
 const OVT_URL='https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles';
 let ovtInfo=null; // intestazione e metadati richiesti subito, in parallelo allo stile della mappa
@@ -1047,6 +1047,7 @@ function* buildRounded_(){
       const P=f.properties, real=src==='ovt'?(P.height||(P.num_floors?P.num_floors*FLOOR+.8:0)):(P.render_height||0);
       const base=(src==='ovt'?P.min_height:P.render_min_height)||0, h=isHouse?Math.max(3.2,simHeight(real,area,o[0],o[1])*.5):simHeight(real,area,o[0],o[1]); // case basse: metà altezza
       if(lmOn&&src==='ovt'&&CHURCH.test(P.class||'')&&area>90){lmChurch(outer,o,kx,ky,area,real,P,LM);continue}
+      if(DETAIL_LOW&&h<30&&area<4000) continue; // dettaglio basso (impostazione CarPlay/app): restano solo gli edifici alti o molto grandi, chiese e monumenti
       const cr=hash(o[0]*3.1+7,o[1]*2.7+3), ci=cr<.42?0:1+Math.floor((cr-.42)/.58*(C.pal.length-1)*.9999); // ~40% tono base, il resto sparso
       let cx=0,cy=0,rad2=0;for(let i=0;i<outer.length-1;i++){cx+=outer[i][0];cy+=outer[i][1]}cx/=outer.length-1;cy/=outer.length-1;
       for(const q of outer)rad2=Math.max(rad2,Math.hypot(q[0]-cx,q[1]-cy));
