@@ -158,5 +158,42 @@ window.Monumenti=function(map,o){
       M.ms=performance.now()-t0;try{map.painter.context.setDirty()}catch(e){}
     }};
   M.add=before=>{if(!map.getLayer('mon3d'))map.addLayer(layer,before)};
+
+  // ---- rilievo spianato sotto i monumenti: il DEM (SRTM) contiene anche gli edifici e sotto i grandi monumenti forma una "collina" ----
+  // ogni tessera del rilievo passa di qui: dentro la sagoma (più 20 m) il terreno diventa piano alla quota del suolo intorno, poi raccorda fino a 60 m
+  let FIDX=null;const FZ=new Map(),FBASE=new Map();
+  const fIdx=()=>FIDX||(FIDX=fetch(url('zone.json')).then(r=>r.json()).then(a=>new Set(a.map(z=>z.join('_')))).catch(()=>(FIDX=null,new Set())));
+  const fZone=k=>FZ.get(k)||(FZ.set(k,fetch(url('zone/'+k+'.json')).then(r=>r.json()).then(L=>L.map(l=>{
+    let R=(l.f||[]).filter(g=>g.length>3);const K=kx(l.p[1]);
+    if(!R.length){const rr=l.fit?Math.max(l.fit.L,l.fit.W)*.55:Math.min(l.r,60)*.7;R=[Array.from({length:25},(_,i)=>{const a=i/24*2*Math.PI;return[l.p[0]+rr*Math.cos(a)/K,l.p[1]+rr*Math.sin(a)/KY]})]}
+    let b=[1e9,1e9,-1e9,-1e9];for(const g of R)for(const c of g){b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])]}
+    return{i:l.i,p:l.p,R,b}})).catch(()=>[])),FZ.get(k));
+  M.flatTile=async function(z,x,y,buf){
+    try{
+      if(z<11||!M.on)return buf;const n=2**z,lon=t=>t/n*360-180,lat=t=>Math.atan(Math.sinh(Math.PI*(1-2*t/n)))*180/Math.PI;
+      const W=lon(x),E=lon(x+1),N=lat(y),S=lat(y+1),m=.001;
+      const ix=await Promise.race([fIdx(),new Promise(r=>setTimeout(()=>r(null),3000))]);if(!ix)return buf;
+      const ks=[];for(let a=Math.floor(W-m);a<=Math.floor(E+m);a++)for(let c=Math.floor(S-m);c<=Math.floor(N+m);c++)if(ix.has(a+'_'+c))ks.push(a+'_'+c);if(!ks.length)return buf;
+      const Ls=(await Promise.race([Promise.all(ks.map(fZone)),new Promise(r=>setTimeout(()=>r(null),4000))]));if(!Ls)return buf;
+      const near=Ls.flat().filter(l=>l.b[2]>W-m&&l.b[0]<E+m&&l.b[3]>S-m&&l.b[1]<N+m);if(!near.length)return buf;
+      const bmp=await createImageBitmap(new Blob([buf]));const cv=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(bmp.width,bmp.height):Object.assign(document.createElement('canvas'),{width:bmp.width,height:bmp.height});
+      const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(bmp,0,0);const sz=bmp.width,im=cx.getImageData(0,0,sz,sz),D=im.data;
+      const hAt=j=>D[j]*256+D[j+1]+D[j+2]/256-32768,setH=(j,h)=>{const v=h+32768;D[j]=Math.floor(v/256);D[j+1]=Math.floor(v)%256;D[j+2]=Math.round((v%1)*256)%256};
+      const px2lon=u=>lon(x+u/sz),py2lat=v=>lat(y+v/sz),lon2px=g=>((g+180)/360*n-x)*sz,lat2py=a=>((1-Math.log(Math.tan(Math.PI/4+a*Math.PI/360))/Math.PI)/2*n-y)*sz;
+      let hit=false;
+      for(const l of near){
+        const K=kx(l.p[1]),Rm=l.R.map(g=>g.map(c=>[(c[0]-l.p[0])*K,(c[1]-l.p[1])*KY]));
+        const dOut=(X,Y)=>{let ins=false,d=1e9;for(const g of Rm){for(let i=0,j=g.length-1;i<g.length;j=i++){const a=g[i],b=g[j];if((a[1]>Y)!==(b[1]>Y)&&X<(b[0]-a[0])*(Y-a[1])/(b[1]-a[1])+a[0])ins=!ins;
+          const ex=b[0]-a[0],ey=b[1]-a[1],L2=ex*ex+ey*ey||1,t=Math.max(0,Math.min(1,((X-a[0])*ex+(Y-a[1])*ey)/L2));d=Math.min(d,Math.hypot(X-a[0]-t*ex,Y-a[1]-t*ey))}}return ins?0:d};
+        const pad=100,u0=Math.max(0,Math.floor(lon2px(l.b[0]-pad/K))),u1=Math.min(sz-1,Math.ceil(lon2px(l.b[2]+pad/K))),v0=Math.max(0,Math.floor(lat2py(l.b[3]+pad/KY))),v1=Math.min(sz-1,Math.ceil(lat2py(l.b[1]-pad/KY)));
+        if(u0>u1||v0>v1)continue;const P=[],ring=[];
+        for(let v=v0;v<=v1;v++)for(let u=u0;u<=u1;u++){const X=(px2lon(u+.5)-l.p[0])*K,Y=(py2lat(v+.5)-l.p[1])*KY,d=dOut(X,Y),j=(v*sz+u)*4;P.push([j,d]);if(d>=60&&d<=100)ring.push(hAt(j))}
+        const key=l.i+'@'+z;let base=FBASE.get(key);
+        if(ring.length>=3){ring.sort((a,b)=>a-b);base=ring[Math.floor(ring.length*.25)];FBASE.set(key,base)}
+        if(base==null){const ins=P.filter(q=>q[1]<=20).map(q=>hAt(q[0])).sort((a,b)=>a-b);if(!ins.length)continue;base=ins[0]}
+        for(const[j,d]of P){if(d>=60)continue;const h=hAt(j),w=d<=20?1:1-(d-20)/40;setH(j,h+(base-h)*w);hit=true}}
+      if(!hit)return buf;cx.putImageData(im,0,0);
+      const blob=cv.convertToBlob?await cv.convertToBlob({type:'image/png'}):await new Promise(r=>cv.toBlob(r,'image/png'));return await blob.arrayBuffer()
+    }catch(e){console.warn('rilievo monumenti',e);return buf}};
   return M};
 })();

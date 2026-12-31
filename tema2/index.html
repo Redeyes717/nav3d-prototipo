@@ -626,6 +626,8 @@ Object.assign(I18N.pt,{lmbtn_on:'Monumentos 3D: ativados',lmbtn_off:'Monumentos 
 let lmOn=true, ovtPartLayer=null;
 // modelli 3D pronti (oltre 3.500 nel mondo): sostituiscono la sagoma quando sono caricati, vedi monumenti/
 const MON=window.Monumenti?Monumenti(map,{base:'../monumenti/',on:true,hold:baseBusy,pos:()=>explore||!veh?map.getCenter().toArray():veh,night:()=>C!==THEMES.day,onChange:()=>scheduleBuild(0),tint:[.6,.88,1]}):null;
+// rilievo spianato sotto i monumenti (il DEM contiene anche gli edifici): le tessere passano da Monumenti.flatTile
+if(MON&&MON.flatTile){try{maplibregl.addProtocol('flatdem',async(p,a)=>{const m=p.url.match(/flatdem:\/\/(\d+)\/(\d+)\/(\d+)/),z=+m[1],x=+m[2],y=+m[3],u='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png';const r=await fetch(u,{signal:a&&a.signal});if(!r.ok)throw Error('DEM '+r.status);return{data:await MON.flatTile(z,x,y,await r.arrayBuffer())}});DEM.tiles=['flatdem://{z}/{x}/{y}']}catch(e){console.warn(e)}}
 const monCovers=ring=>lmOn&&MON&&MON.covers(ring);
 const CHURCH=/^(church|cathedral|chapel|basilica|monastery)$/;
 const NAMED_COL={white:'#f2f2f0',grey:'#9aa0a6',gray:'#9aa0a6',lightgrey:'#c8cbd0',lightgray:'#c8cbd0',darkgrey:'#5d636b',silver:'#c0c4c8',beige:'#e8dcc0',cream:'#f1e6cc',yellow:'#e8cf7a',brown:'#8a5a3c',red:'#b5523b',orange:'#d9894a',green:'#5f8a5a',blue:'#5b7fa8',black:'#3a3a3a',pink:'#e7b7b0',tan:'#d2b48c',gold:'#d4af37',copper:'#6fa58c'};
