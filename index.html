@@ -379,7 +379,19 @@ let route=null, cum=[], total=0, steps=[], avgMs=13.9, d=0, playing=true, mult=1
 // cache delle mappe nell'app: se l'app passa ?tproxy=<schema>, tessere, rilievo, font e simboli passano dalla cache sul dispositivo
 const TPROXY=EMBED?(new URLSearchParams(location.search).get('tproxy')||''):'';
 const viaCache=u=>(TPROXY&&/^https:\/\/(tiles\.openfreemap\.org|s3\.amazonaws\.com\/elevation-tiles-prod)\//.test(u))?TPROXY+encodeURIComponent(u):u;
+// priorità al disegno di base: un lavoratore è riservato a rilievo, edifici, tetti, ombre e alberi, gli altri solo a strade, percorso e frecce,
+// così le strade e il percorso non aspettano mai in coda dietro al resto
+try{maplibregl.setWorkerCount(Math.max(2,Math.min(3,Math.floor((navigator.hardwareConcurrency||4)/2))))}catch(e){}
 const map=new maplibregl.Map({transformRequest:(url)=>({url:viaCache(url)}),container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:START,zoom:16,pitch:60,maxPitch:85,maxZoom:22,attributionControl:{compact:true,customAttribution:'<a href="monumenti/crediti.html" target="_blank">Monumenti 3D: crediti</a>'},interactive:true});
+const HEAVY_SRC=/^(rb\d|win|roof|lm|trees|poi|shadows|ovt|mon|dem-)/;
+try{
+  const D=map.style.dispatcher, A=D.actors;
+  if(A&&A.length>1){ let bi=0; D.getActor=()=>A[1+(bi++%(A.length-1))]; // strade e percorso
+    const DH=Object.create(D); DH.getActor=()=>A[0];                    // rilievo, edifici e dettagli
+    const add=map.addSource.bind(map);
+    map.addSource=(id,o)=>{ if(!HEAVY_SRC.test(id)) return add(id,o);
+      const g=D.getActor; D.getActor=DH.getActor; try{ return add(id,o) } finally{ D.getActor=g; const q=map.getSource(id); if(q&&q.dispatcher) q.dispatcher=DH } } }
+}catch(e){console.warn('priorità della mappa non impostata',e)}
 
 // ---------- tempi di avvio: dove si perde tempo (pagina, stile, strade, edifici) ----------
 const TIM={}; const tim=k=>{ if(TIM[k]==null){ TIM[k]=Math.round(performance.now()); if(TIM.edifici!=null&&TIM.strade!=null&&!TIM._sent){ TIM._sent=1; try{toApp({type:'timing',t:Object.assign({},TIM)})}catch(e){} } } };
@@ -388,6 +400,13 @@ map.once('styledata',()=>tim('stile'));
 map.on('sourcedata',e=>{ if(e.sourceId==='openmaptiles'&&e.tile) tim('prima_tessera_strade'); if(e.sourceId==='dem-terrain'&&e.tile) tim('primo_rilievo'); if(e.sourceId==='ovt'&&e.tile) tim('prima_tessera_edifici'); });
 map.on('idle',()=>tim('mappa_completa'));
 const timIv=setInterval(()=>{ try{ if(map.getSource('openmaptiles')&&map.isSourceLoaded('openmaptiles')&&TIM.prima_tessera_strade!=null){ tim('strade'); clearInterval(timIv) } }catch(e){} },100);
+// ordine di caricamento: 1) strade, percorso, freccia  2) rilievo, edifici, monumenti. Il secondo gruppo parte quando le strade attorno alla posizione ci sono (al massimo dopo 4 s)
+let baseDone=false; const baseCbs=[];
+const onBase=fn=>{ if(baseDone) fn(); else baseCbs.push(fn) };
+const baseBusy=()=>{ if(!baseDone) return true; try{return mapBusy()}catch(e){return false} }; // strade in arrivo anche durante la guida: il resto aspetta (al massimo 2,5 s)
+async function baseWait(){ while(baseBusy()) await new Promise(r=>setTimeout(r,80)) }
+function baseGate(){ const t0=performance.now(); let ok=0; const iv=setInterval(()=>{ let l=false; try{l=map.isSourceLoaded('openmaptiles')}catch(e){}
+  ok=l&&(!EMBED||gps)?ok+1:0; if(ok>=3||performance.now()-t0>4000){ clearInterval(iv); baseDone=true; if(typeof tim==='function') tim('base'); for(const fn of baseCbs.splice(0)) try{fn()}catch(e){console.warn(e)} } },100) }
 // ---------- tema notte applicato a qualunque stile ----------
 // nomi e numeri delle strade lungo la linea: molto più distanziati (prima si ripetevano ogni ~250 px)
 // ---------- acqua: riflesso fermo del cielo su laghi, fiumi e canali (si sposta solo con la mappa) ----------
@@ -608,12 +627,12 @@ function addTerrain(st){
     const below=(st.layers.find(l=>l.type==='fill-extrusion'||l.type==='symbol')||{}).id;
     map.addLayer({id:'hillshade',type:'hillshade',source:'dem-shade',paint:{
       'hillshade-illumination-direction':315,'hillshade-exaggeration':.75}},below);
-    applyTerrain();
+    applyTerrain(); if(!baseDone) onBase(applyTerrain);
   }catch(e){console.warn('DEM non disponibile',e)}
 }
 function applyTerrain(){
-  try{map.setTerrain(terrOn?{source:'dem-terrain',exaggeration:exag}:null)}catch(e){}
-  try{map.setLayoutProperty('hillshade','visibility',terrOn?'visible':'none')}catch(e){}
+  try{map.setTerrain(terrOn&&baseDone?{source:'dem-terrain',exaggeration:exag}:null)}catch(e){}
+  try{map.setLayoutProperty('hillshade','visibility',terrOn&&baseDone?'visible':'none')}catch(e){}
 }
 // ---------- landmark: parti 3D dettagliate di OpenStreetMap (via Overture) + chiese ricostruite dalla pianta ----------
 Object.assign(I18N.it,{lmbtn_on:'Monumenti 3D: attivi',lmbtn_off:'Monumenti 3D: disattivati'});
@@ -624,7 +643,7 @@ Object.assign(I18N.es,{lmbtn_on:'Monumentos 3D: activados',lmbtn_off:'Monumentos
 Object.assign(I18N.pt,{lmbtn_on:'Monumentos 3D: ativados',lmbtn_off:'Monumentos 3D: desativados'});
 let lmOn=true, ovtPartLayer=null;
 // modelli 3D pronti (oltre 3.500 nel mondo): sostituiscono la sagoma quando sono caricati, vedi monumenti/
-const MON=window.Monumenti?Monumenti(map,{base:'monumenti/',on:true,pos:()=>explore||!veh?map.getCenter().toArray():veh,night:()=>C!==THEMES.day,onChange:()=>scheduleBuild(0)}):null;
+const MON=window.Monumenti?Monumenti(map,{base:'monumenti/',on:true,hold:baseBusy,pos:()=>explore||!veh?map.getCenter().toArray():veh,night:()=>C!==THEMES.day,onChange:()=>scheduleBuild(0)}):null;
 const monCovers=ring=>lmOn&&MON&&MON.covers(ring);
 const CHURCH=/^(church|cathedral|chapel|basilica|monastery)$/;
 const NAMED_COL={white:'#f2f2f0',grey:'#9aa0a6',gray:'#9aa0a6',lightgrey:'#c8cbd0',lightgray:'#c8cbd0',darkgrey:'#5d636b',silver:'#c0c4c8',beige:'#e8dcc0',cream:'#f1e6cc',yellow:'#e8cf7a',brown:'#8a5a3c',red:'#b5523b',orange:'#d9894a',green:'#5f8a5a',blue:'#5b7fa8',black:'#3a3a3a',pink:'#e7b7b0',tan:'#d2b48c',gold:'#d4af37',copper:'#6fa58c'};
@@ -779,7 +798,7 @@ let pitchOn=true, roundOn=true, lastBuild=null, DETAIL_LOW=false, buildT=0, winO
 // ---------- edifici Overture Maps (OSM + Microsoft + Google + Esri), archivio PMTiles letto a pezzi ----------
 const OVT_URL='https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/2026-11-18.0/buildings.pmtiles';
 let ovtInfo=null; // intestazione e metadati richiesti subito, in parallelo allo stile della mappa
-try{const proto=new pmtiles.Protocol();maplibregl.addProtocol('pmtiles',proto.tile);const pm=new pmtiles.PMTiles(OVT_URL);proto.add(pm);
+try{const proto=new pmtiles.Protocol();maplibregl.addProtocol('pmtiles',async(p,a)=>{await baseWait();return proto.tile(p,a)});const pm=new pmtiles.PMTiles(OVT_URL);proto.add(pm);
   ovtInfo=Promise.all([pm.getHeader(),pm.getMetadata()]);ovtInfo.catch(()=>{})}catch(e){ovtInfo=Promise.reject(e);ovtInfo.catch(()=>{})}
 async function setupOverture(){
   try{
@@ -871,7 +890,7 @@ function stage(name,fn){ const it=STAGEQ.find(s=>s.name===name); if(it){it.fn=fn
 // ---------- calcoli pesanti a pezzi: a ogni fotogramma solo pochi millisecondi, così l'animazione non si blocca ----------
 const WORK={build:null,again:false,bcpu:0,t:0,until:0,min:6};
 const workOver=()=>performance.now()>WORK.until; // tempo del pezzo finito: si riprende al prossimo momento libero
-let busyT=0,busyV=false,busySince=0; function mapBusy(){ const n=performance.now(); if(n-busyT>250){busyT=n; let b=false; try{b=!!map.getSource('openmaptiles')&&!map.isSourceLoaded('openmaptiles')}catch(e){b=false} if(b&&!busyV) busySince=n; busyV=b} return busyV&&n-busySince<1200 } // solo le strade, e al massimo 1,2 s: poi gli edifici ripartono comunque
+let busyT=0,busyV=false,busySince=0; function mapBusy(){ const n=performance.now(); if(n-busyT>250){busyT=n; let b=false; try{b=!!map.getSource('openmaptiles')&&!map.isSourceLoaded('openmaptiles')}catch(e){b=false} if(b&&!busyV) busySince=n; busyV=b} return busyV&&n-busySince<2500 } // solo le strade, e al massimo 2,5 s: poi gli edifici ripartono comunque
 function workRun(budget){ // esegue lavoro fino a "budget" ms
   const t0=performance.now(); WORK.until=t0+budget;
   while(performance.now()<WORK.until){
@@ -1310,7 +1329,7 @@ function setRoute(r){ try{setTimeout(()=>slForRoute(r&&r.coords),1500)}catch(e){
   TUN=(r.tun||[]).map(([a,b])=>[routeDist(a),routeDist(b)]).map(([a,b])=>[Math.min(a,b)-5,Math.max(a,b)+5]).filter(([a,b])=>b-a>15); // gallerie lungo il percorso (metri)
   total=cum[cum.length-1]; d=0; arrived=false; camBear=brg(route[0],ptAt(25));
   buildArrows();
-  map.getSource('route').setData(line(route));
+  rtKey=''; map.getSource('route').setData(line(route));
   scheduleBuild(0); lastPref=-1e9; setTimeout(prefetchAhead,1500);
   map.getSource('dest').setData({type:'Feature',geometry:{type:'Point',coordinates:route[route.length-1]}});
 }
@@ -1371,6 +1390,7 @@ function onFix(pos){
   const c=pos.coords, p=[c.longitude,c.latitude];
   const first=!gps;
   gps={p,acc:c.accuracy||50,speed:Math.max(0,c.speed||0),t:pos.timestamp};
+  {const late=Date.now()-pos.timestamp; gps.r=performance.now()-(late>0&&late<1500?late:0)} // istante della misura, contando il ritardo di consegna
   if(!smPos) smPos=p;
   if(c.heading!=null&&!isNaN(c.heading)&&gps.speed>1.5) gpsHead=c.heading;
   else if(headRef&&hav(headRef,p)>6) gpsHead=brg(headRef,p);
@@ -1409,7 +1429,7 @@ function clearRoute(){
   route=null;steps=[];mans=[];cum=[];total=0;d=0;dTarget=0;arrived=false;lastTurnKey='';
   const e={type:'FeatureCollection',features:[]};
   for(const id of ['man','man-sh']) map.getSource(id)&&map.getSource(id).setData(e);
-  map.getSource('route').setData(e); map.getSource('dest').setData(e);
+  rtKey=''; map.getSource('route').setData(e); map.getSource('dest').setData(e);
   scheduleBuild(0);
 }
 
@@ -2754,19 +2774,34 @@ function updateSky(dt){
 // ---------- ciclo animazione ----------
 const arrow=$('arrow'), compass=$('compass'), northSpan=$('northb').firstElementChild;
 let lastFrameT=0, T0=0;
+// percorso davanti alla freccia: in guida solo i prossimi 8 km (oltre non si vedono), così l'aggiornamento è immediato anche sui viaggi lunghi
+let rtKey='';
+function drawRoute(){
+  const full=explore||map.getZoom()<14, key=(full?'F':'')+d.toFixed(1)+':'+total.toFixed(1)+':'+route.length+(onRoute?'':veh[0].toFixed(6)+','+veh[1].toFixed(6));
+  if(key===rtKey) return; rtKey=key;
+  const i=idxAt(d), e=full?route.length:Math.min(route.length,idxAt(Math.min(total,d+8000))+2);
+  map.getSource('route').setData(line([veh,...route.slice(i+1,e)]));
+}
+// posizione stimata adesso: il GPS arriva circa una volta al secondo, nel frattempo si avanza alla velocità misurata (niente ritardo della freccia)
+const gpsAge=max=>gps?Math.max(0,Math.min(max,(performance.now()-gps.r)/1000)):0;
 function frame(t){
   if(carFps&&capT&&t-capT<1000/carFps-3){requestAnimationFrame(frame);return} capT=t; // CarPlay: frame limitati per calore e batteria
   // nessun limite agli FPS: a ogni fotogramma un piccolo pezzo dei calcoli pesanti (max 6 ms), mai blocchi lunghi
   if(lastFrameT&&T0&&t-T0>10000&&(roundReady||t-T0>20000)) qualTick(Math.min(500,t-lastFrameT),t); // i rallentamenti dei primi 10 s (caricamento) non contano
-  if(!T0) T0=t; workRun(mapBusy()?Math.min(2,WORK.min):(t-T0<7000||!roundReady)?Math.max(WORK.min,CAR?10:14):WORK.min); lastFrameT=t; // primi secondi: più tempo per fotogramma agli edifici, così compaiono prima
-  const dt=Math.min(.1,(t-last)/1000||0); last=t;
+  if(!T0) T0=t; lastFrameT=t; // primi secondi: più tempo per fotogramma agli edifici, così compaiono prima
+  const dtPos=Math.min(1,(t-last)/1000||0), dt=Math.min(.1,dtPos); last=t; // dtPos: la posizione resta esatta anche se la mappa scatta
   if(mode==='sim'&&route){
     if(playing&&!arrived){d+=kmhSet/3.6*mult*dt; if(d>=total){d=total;arrived=true}}
     veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30));
   }else if(mode==='gps'&&gps){
-    const k=1-Math.exp(-dt*2.5);
-    smPos=[smPos[0]+(gps.p[0]-smPos[0])*k,smPos[1]+(gps.p[1]-smPos[1])*k];
-    if(route&&onRoute){d+=(dTarget-d)*k; veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
+    const k=1-Math.exp(-dtPos*2.5);
+    const v=gps.speed>.8?gps.speed:0, live=performance.now()-gps.r<1500;
+    { // senza percorso: avanza nella direzione di marcia
+      const u=gps.speed>1.5?gps.speed:0, a=gpsAge(1.2)*u, s=live?u*dtPos:0, h=rad(gpsHead), kx=111320*Math.cos(rad(gps.p[1])), ex=Math.sin(h)/kx, ny=Math.cos(h)/110540;
+      smPos=[smPos[0]+s*ex+(gps.p[0]+a*ex-smPos[0])*k, smPos[1]+s*ny+(gps.p[1]+a*ny-smPos[1])*k];
+    }
+    if(route&&onRoute){ const goal=Math.min(total,dTarget+v*gpsAge(1.5)); let st=(live?v*dtPos:0)+(goal-d)*k; if(st<0&&d-goal<25) st=0; // in frenata aspetta, non torna indietro
+      d=Math.min(total,d+st); veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
     else {veh=smPos; vh=gpsHead}
   }else if(route){veh=ptAt(d); vh=brg(ptAt(d-5),ptAt(d+30))}
   if(explore&&(route||EMBED)&&!touching&&performance.now()-lastTouch>20000) recenter(); // torna da solo alla guida dopo 20 s (nell'app anche senza percorso: lì il pulsante Ricentra non c'è ancora)
@@ -2804,7 +2839,8 @@ function frame(t){
       map.setPaintProperty('man-3d','fill-color',ph>.5?'#ffffff':mixHex('#ffffff','#c9f6ff',(.5-ph)*1.6))}catch(e){}}
   if(t-lastCam>500){lastCam=t;updateCams()}
   if(t-lastPoi>1000){lastPoi=t;poiTick();trafTick();try{slTick()}catch(e){}}
-  if(t-lastSrc>100){lastSrc=t;if(route){const i=idxAt(d);map.getSource('route').setData(line([veh,...route.slice(i+1)]))}hud()}
+  if(t-lastSrc>100){lastSrc=t;if(route) drawRoute();hud()}
+  if(baseDone) workRun(mapBusy()?Math.min(1,WORK.min):(t-T0<7000||!roundReady)?Math.max(WORK.min,CAR?10:14):WORK.min); // per ultimi, dopo camera, freccia e percorso: edifici e dettagli
   requestAnimationFrame(frame);
 }
 // larghezza striscia percorso: fattore dello slider, minimo 1 px
@@ -2878,7 +2914,7 @@ function pad(){ // la freccia (centro della camera) sta sempre poco sopra la bar
 function collapseAttrib(){document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show').forEach(e=>{e.classList.remove('maplibregl-compact-show');e.removeAttribute('open')})}
 map.on('resize',()=>setTimeout(collapseAttrib,0));
 map.on('load',async()=>{ tim('load'); setTimeout(collapseAttrib,0); setTimeout(collapseAttrib,3000);
-  nightify(); setFov(42); pad(); saveCam(); setupOverture();
+  nightify(); setFov(42); pad(); saveCam(); setupOverture(); baseGate();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
   map.addSource('pick',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -2927,7 +2963,7 @@ function demTiles(coords){ const set=new Set(), R=6378137;
   return [...set].map(k=>DEM.tiles[0].replace('{z}/{x}/{y}',k)); }
 function prefetchDem(coords){ if(!coords||coords.length<2) return; const key=coords.length+':'+coords[0]+':'+coords[coords.length-1]; if(key===PREF.key) return;
   PREF.key=key; PREF.q=demTiles(coords); PREF.done=0; PREF.tot=PREF.q.length; prefPump(); }
-function prefPump(){ while(PREF.run<3&&PREF.q.length){ if(!PREF.ok){PREF.wait='rete non buona (setNetOk false)';setTimeout(prefPump,15000);return} PREF.wait=''; // navigator.onLine non è affidabile dentro l'app: decide solo l'app con setNetOk
+function prefPump(){ if(PREF.q.length&&baseBusy()){ if(!PREF.w) PREF.w=setTimeout(()=>{PREF.w=0;prefPump()},300); return } while(PREF.run<3&&PREF.q.length){ if(!PREF.ok){PREF.wait='rete non buona (setNetOk false)';setTimeout(prefPump,15000);return} PREF.wait=''; // navigator.onLine non è affidabile dentro l'app: decide solo l'app con setNetOk
     const u=PREF.q.shift(); PREF.run++;
     fetch(viaCache(u),{cache:'force-cache',mode:'cors'}).then(r=>r.ok?r.blob():null).catch(()=>{PREF.q.push(u)}).finally(()=>{PREF.run--;PREF.done++;
       if(PREF.done%20===0||!PREF.q.length&&!PREF.run) toApp({type:'prefetch',what:'dem',done:Math.min(PREF.done,PREF.tot),total:PREF.tot});
@@ -2955,7 +2991,7 @@ window.nav3d={ ready:false,
     onFix({coords:{longitude:+p.lon,latitude:+p.lat,accuracy:p.accuracy??10,speed:p.speed??0,heading:p.heading??null},timestamp:p.t||Date.now()}); return true },
   setProgress(m,speed){ // simulazione dell'app: distanza percorsa lungo il percorso, in metri
     if(!route) return false; modeChosen=true; if(mode!=='gps') setMode('gps');
-    const q=ptAt(Math.max(0,Math.min(total,+m))); gps={p:q,acc:5,speed:speed||0,t:Date.now()}; if(!smPos) smPos=q;
+    const q=ptAt(Math.max(0,Math.min(total,+m))); gps={p:q,acc:5,speed:speed||0,t:Date.now(),r:performance.now()}; if(!smPos) smPos=q;
     dTarget=Math.max(0,Math.min(total,+m)); onRoute=true; if(total-dTarget<20) arrived=true; return true },
   setTheme(m){ setTheme(m==='night'||m==='day'?m:'auto'); return true }, // 'day' | 'night' | 'auto'
   setCamera(o){ // {pitch: 40–80, zoom: 15–21.5, fov: 37–75 gradi}

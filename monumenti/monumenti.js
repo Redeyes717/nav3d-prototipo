@@ -78,7 +78,7 @@ window.Monumenti=function(map,o){
     l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9]);
     l.fitted=true;ownRect(l);return true}
   async function tick(){
-    if(!M.on||!window.DecompressionStream)return;const p=o.pos(),now=performance.now();if(!p)return;
+    if(!M.on||!window.DecompressionStream||o.hold&&o.hold())return;const p=o.pos(),now=performance.now();if(!p)return;
     if(!idx){if(now<idxT)return;idxT=now+15000;try{idx=new Set((await(await fetch(url('zone.json'))).json()).map(z=>z.join('_')))}catch(e){return}}
     const dx=6000/kx(p[1]),dy=6000/KY;
     for(const x of new Set([Math.floor(p[0]-dx),Math.floor(p[0]+dx)]))for(const y of new Set([Math.floor(p[1]-dy),Math.floor(p[1]+dy)])){const k=x+'_'+y;if(idx.has(k)&&!zones.has(k))zone(k)}
