@@ -57,15 +57,30 @@ window.Monumenti=function(map,o){
     for(const q of par){for(const c of[q.a,q.b]){const u=c[0]*ex[0]+c[1]*ex[1];u0=Math.min(u0,u);u1=Math.max(u1,u)}const v=((q.a[0]+q.b[0])/2)*ey[0]+((q.a[1]+q.b[1])/2)*ey[1];vs+=v*q.len;wt+=q.len}
     const v=vs/wt,uc=(u0+u1)/2,px=uc*ex[0]+v*ey[0],py=uc*ex[1]+v*ey[1];
     l.rot=[ex[0],-ex[1]];l.sc=[Math.max(.8,Math.min(1.25,(u1-u0)/f.L)),1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;ownRect(l);return true}
+  // riquadri vettoriali a zoom 14 letti direttamente, indipendenti dallo zoom a cui si guarda la mappa
+  const TC=new Map();let VT=null;
+  async function vtLib(){if(!VT){const[a,b]=await Promise.all([import('https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm'),import('https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm')]);VT={VectorTile:a.VectorTile,Pbf:b.default}}return VT}
+  function tileXYf(ll,z){const n=2**z,s=Math.sin(ll[1]*Math.PI/180);return[(ll[0]+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]}
+  function loadTile(z,x,y){const k=z+'/'+x+'/'+y;if(TC.has(k))return TC.get(k);
+    const pr=(async()=>{const src=map.getSource('openmaptiles'),tpl=src&&src.tiles&&src.tiles[0];if(!tpl)throw Error('no tiles');
+      let u=tpl.replace('{z}',z).replace('{x}',x).replace('{y}',y);if(o.tile)u=o.tile(u);
+      const r=await fetch(u);if(!r.ok)throw Error(r.status);const buf=new Uint8Array(await r.arrayBuffer());const{VectorTile,Pbf}=await vtLib();
+      const t=new VectorTile(new Pbf(buf)),L=t.layers.building,out=[];if(L)for(let i=0;i<L.length;i++)out.push(L.feature(i).toGeoJSON(x,y,z));return out})();
+    TC.set(k,pr);pr.catch(()=>TC.delete(k));return pr}
+  function loadFor(l){if(l.tileF||l.tileP)return;const z=14,t=tileXYf(l.p,z),x=Math.floor(t[0]),y=Math.floor(t[1]),fx=t[0]-x,fy=t[1]-y,ks=[[x,y]];
+    if(fx<.08)ks.push([x-1,y]);if(fx>.92)ks.push([x+1,y]);if(fy<.08)ks.push([x,y-1]);if(fy>.92)ks.push([x,y+1]);
+    l.tileP=Promise.all(ks.map(([a,b])=>loadTile(z,a,b))).then(A=>{l.tileF=A.flat()}).catch(e=>{console.warn('monumenti: riquadro',e);l.tileFail=true}).finally(()=>{l.tileP=null})}
   const CLAIM=new Map();
   // aggancio riuscito salvato sul dispositivo: la volta dopo (e con qualsiasi zoom) il modello torna esattamente lì
-  const FITK='nav3d-monfit-v1';let FITS={};try{FITS=JSON.parse(localStorage.getItem(FITK)||'{}')}catch(e){}
+  const FITK='nav3d-monfit-v2';let FITS={};try{FITS=JSON.parse(localStorage.getItem(FITK)||'{}')}catch(e){}
   function saveFit(l){try{FITS[l.i]={p:l.p,rot:l.rot,sc:l.sc,f:(l.fOwn||[]).slice(0,-1),h:l.fitH};localStorage.setItem(FITK,JSON.stringify(FITS))}catch(e){}}
   function useSaved(l){const v=FITS[l.i];if(!v||v.h!==fitHash(l))return false;l.p=v.p;l.rot=v.rot;l.sc=v.sc;l.f=v.f||[];l.oc=[l.fit.cx||0,l.fit.cy||0];l.fitted=true;ownRect(l);return true}
   function fitHash(l){return JSON.stringify([l.p0||l.p,l.fit.L,l.fit.W,l.fit.b])}
   function tryFit(l){
     if(l.fit.road)return fitRoad(l);
-    const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
+    const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;
+    // sagome dal riquadro dettagliato (zoom 14) scaricato apposta: stesso risultato con qualsiasi zoom della mappa
+    if(l.tileF)F=l.tileF;else if(!l.tileFail){loadFor(l);return 'nodata'}else{try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}}
     const rings=[];for(const ft of F){const vz=(ft._vectorTileFeature||{})._z;if(vz!=null&&vz<14)continue;const g=ft.geometry,P=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
       for(const poly of P){const r=poly[0];if(!r||r.length<4)continue;const m=r.map(c=>[(c[0]-l.p[0])*K,(c[1]-l.p[1])*KY]);
         let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const q of m){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
