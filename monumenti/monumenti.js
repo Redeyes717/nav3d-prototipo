@@ -50,6 +50,7 @@ window.Monumenti=function(map,o){
     for(const q of par){for(const c of[q.a,q.b]){const u=c[0]*ex[0]+c[1]*ex[1];u0=Math.min(u0,u);u1=Math.max(u1,u)}const v=((q.a[0]+q.b[0])/2)*ey[0]+((q.a[1]+q.b[1])/2)*ey[1];vs+=v*q.len;wt+=q.len}
     const v=vs/wt,uc=(u0+u1)/2,px=uc*ex[0]+v*ey[0],py=uc*ex[1]+v*ey[1];
     l.rot=[ex[0],-ex[1]];l.sc=[Math.max(.8,Math.min(1.25,(u1-u0)/f.L)),1];l.oc=[f.cx||0,f.cy||0];l.p=[l.p[0]+px/K,l.p[1]+py/KY];l.fitted=true;ownRect(l);return true}
+  const CLAIM=new Map();
   function tryFit(l){
     if(l.fit.road)return fitRoad(l);
     const f=l.fit,K=kx(l.p[1]),R=Math.max(150,l.r*1.6);let F;try{F=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'})}catch(e){return false}
@@ -66,11 +67,15 @@ window.Monumenti=function(map,o){
     const Lm=Math.max(f.L,f.W),Wm=Math.min(f.L,f.W);let best=null;
     for(const g of G.values()){const H=hull(g.flatMap(r=>r.m));if(H.length<3)continue;const q=minRect(H);if(!q)continue;
       const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/120;
-      if(!best||sc<best.sc)best={sc,q,g}}
-    if(!best||best.sc>1.1)return false;
+      const ck=Math.round(q.cx/K*1e5+l.p[0]*1e5)+','+Math.round(q.cy/KY*1e5+l.p[1]*1e5); if(CLAIM.has(ck)&&CLAIM.get(ck)!==l.i)continue; // edificio già preso da un altro modello vicino
+      if(!best||sc<best.sc)best={sc,q,g,ck}}
+    if(!best||best.sc>1.1)return false; CLAIM.set(best.ck,l.i);
     const q=best.q,long=q.lu>=q.lv?[q.ux,q.uy]:[-q.uy,q.ux];let cands=[Math.atan2(long[0],long[1])*180/Math.PI];
     if(f.W>f.L)cands=[cands[0]+90];cands.push(cands[0]+180);if(Math.abs(f.L-f.W)<.15*Math.max(f.L,f.W))cands.push(cands[0]+90,cands[0]+270);
     const dAng=(a,b)=>{const d=((a-b)%360+540)%360-180;return Math.abs(d)};let brg=cands[0];for(const c of cands)if(dAng(c,f.b)<dAng(brg,f.b))brg=c;
+    if(f.away){ // il fondo del modello (+x) guarda lontano da questo punto (es. le sale dell'Auditorium rivolte verso la cavea)
+      const ax=(f.away[0]-l.p[0])*K-q.cx, ay=(f.away[1]-l.p[1])*KY-q.cy; let bd=-1e9;
+      for(const c of cands){const r=c*Math.PI/180, dt=-(Math.sin(r)*ax+Math.cos(r)*ay); if(dt>bd){bd=dt;brg=c}} }
     const br=brg*Math.PI/180,ex=[Math.sin(br),Math.cos(br)],alongX=Math.abs(ex[0]*q.ux+ex[1]*q.uy)>.7?q.lu:q.lv,alongY=alongX===q.lu?q.lv:q.lu;
     const cl=v=>Math.max(.8,Math.min(1.25,v));l.rot=[ex[0],-ex[1]];l.sc=[cl(alongX/f.L),cl(alongY/f.W)];l.oc=[f.cx||0,f.cy||0];
     l.p=[l.p[0]+q.cx/K,l.p[1]+q.cy/KY];l.f=best.g.map(r=>r.r);
