@@ -95,7 +95,7 @@ window.Monumenti=function(map,o){
     const dx=6000/kx(p[1]),dy=6000/KY;
     for(const x of new Set([Math.floor(p[0]-dx),Math.floor(p[0]+dx)]))for(const y of new Set([Math.floor(p[1]-dy),Math.floor(p[1]+dy)])){const k=x+'_'+y;if(idx.has(k)&&!zones.has(k))zone(k)}
     const c=[];for(const l of M.list){l.dist=Math.max(0,dist(l.p,p)-l.r);if(!l.loading&&!l.next&&now>=(l.retry||0)&&l.dist<NEAR&&(!l.gl||(l.d&&!l.hi&&l.dist<HI)))c.push(l)}
-    for(const l of M.list)if(l.fit&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!tryFit(l)&&++l.fitN>=12)fitHint(l);if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
+    for(const l of M.list)if(l.fit&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!tryFit(l)&&++l.fitN>=(l.fit.dw?3:12))fitHint(l); // con posizione nota (dw) dopo pochi tentativi resta dove indicato, invece di aspettare mezzo minutoif(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
     c.sort((a,b)=>a.dist-b.dist);for(const l of c){if(busy>2)break;load(l,!!l.d&&l.dist<HI)}}
   setInterval(()=>tick().catch(()=>{}),700);
   // l'edificio ring ([lng,lat]...) è già rappresentato da un modello pronto?
