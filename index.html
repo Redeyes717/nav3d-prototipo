@@ -232,6 +232,7 @@ body.embed .maplibregl-ctrl-attrib{display:none!important} /* nell'app i crediti
     <button id="win" class="on" aria-pressed="true"></button>
     <div id="bldst" style="font-size:12px;color:var(--mute)" data-k="bld_loading">Edifici: caricamento…</div>
     <button id="camsbtn" class="on" aria-pressed="true"></button>
+    <div id="tollst" style="font-size:12px;color:var(--mute)">Caselli: —</div>
     <div id="camst" style="font-size:12px;color:var(--mute)" data-k="cams_loading">Autovelox: caricamento…</div>
     <button id="poibtn" class="on" aria-pressed="true"></button>
     <div id="poist" style="font-size:12px;color:var(--mute)" data-k="poi_loading">Servizi: caricamento…</div>
@@ -1609,23 +1610,24 @@ function implicitMax(tg){ // limite generale italiano dove OpenStreetMap non ind
   if(hw==='residential'||hw==='service') return 50;
   if(/^(primary|secondary|tertiary|unclassified|road)/.test(hw)) return urb?50:90;
   return null }
-function slQuery(pts,R){ const pp=pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(','); return '[out:json][timeout:25];(way(around:'+R+','+pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(',')+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|service|road)$"];node(around:'+Math.max(R,100)+','+pp+')[barrier=toll_booth];);out tags geom;' }
-async function slLoad(pts,R,key,add){ if(SL.loading) return; SL.loading=true;
+function slQuery(pts,R){ const pp=pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(','); return '[out:json][timeout:25];(way(around:'+R+','+pts.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join(',')+')[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|service|road)$"];node(around:'+Math.max(R,100)+','+pp+')[barrier=toll_booth];way(around:'+Math.max(R,100)+','+pp+')[barrier=toll_booth];);out tags geom;' }
+async function slLoad(pts,R,key,add){ if(SL.loading) return false; SL.loading=true; let ok=true;
   try{ const ways=[];
     for(let i=0;i<pts.length;i+=120){ const part=pts.slice(Math.max(0,i-1),i+120); if(part.length<1) continue;
-      const j=await ovp(slQuery(part.length>1?part:[part[0],part[0]],R)); if(j&&j.elements) for(const e of j.elements){ const tg=e.tags||{}; if(e.type==='node'){ if(tg.barrier==='toll_booth') TOLL.raw.set(e.id,{id:e.id,p:[e.lon,e.lat],n:tg.name||''}); continue } let v=parseMax(tg.maxspeed,tg.highway), est=false; if(!v){v=implicitMax(tg);est=true} if(v&&e.geometry) ways.push({v,est,g:e.geometry.map(q=>[q.lon,q.lat]),n:tg.name||'',hw:tg.highway||''}) } }
+      let j=null; try{ j=await ovp(slQuery(part.length>1?part:[part[0],part[0]],R)) }catch(e){} if(!j||!j.elements) ok=false; if(j&&j.elements) for(const e of j.elements){ const tg=e.tags||{}; if(e.type==='node'){ if(tg.barrier==='toll_booth') TOLL.raw.set(e.id,{id:e.id,p:[e.lon,e.lat],n:tg.name||''}); continue } if(tg.barrier==='toll_booth'&&!tg.highway&&e.geometry&&e.geometry.length){ const g=e.geometry; TOLL.raw.set('w'+e.id,{id:'w'+e.id,p:[g.reduce((a,q)=>a+q.lon,0)/g.length,g.reduce((a,q)=>a+q.lat,0)/g.length],n:tg.name||''}); continue } let v=parseMax(tg.maxspeed,tg.highway), est=false; if(!v){v=implicitMax(tg);est=true} if(v&&e.geometry) ways.push({v,est,g:e.geometry.map(q=>[q.lon,q.lat]),n:tg.name||'',hw:tg.highway||''}) } }
     if(add){SL.ways=SL.ways.concat(ways);SL.key=key}else if(ways.length||key!==SL.key){SL.ways=ways;SL.key=key;SL.cov=new Set()} tollUpdate();
-  }catch(e){} SL.loading=false; SL.at=Date.now() }
+  }catch(e){ok=false} SL.loading=false; SL.at=Date.now(); return ok }
 function slForRoute(coords){ if(!coords||coords.length<2) return; const pts=[coords[0]]; let acc=0;
   for(let i=1;i<coords.length;i++){acc+=hav(coords[i-1],coords[i]); if(acc>150){acc=0;pts.push(coords[i])}} pts.push(coords[coords.length-1]);
   SL.cov=SL.cov||new Set(); const ck=p=>Math.round(p[0]/.0015)+'_'+Math.round(p[1]/.0015); const nw=pts.filter(p=>!SL.cov.has(ck(p))); if(!nw.length) return;
   if(SL.loading){ clearTimeout(SL.retry); SL.retry=setTimeout(()=>slForRoute(coords),3000); return }
-  nw.forEach(p=>SL.cov.add(ck(p))); slLoad(nw.length>1?nw:[nw[0],nw[0]],25,'r:'+coords.length+':'+coords[0],true) }
+  nw.forEach(p=>SL.cov.add(ck(p))); slLoad(nw.length>1?nw:[nw[0],nw[0]],25,'r:'+coords.length+':'+coords[0],true).then(ok=>{ if(!ok){ nw.forEach(p=>SL.cov.delete(ck(p))); clearTimeout(SL.retry); SL.retry=setTimeout(()=>slForRoute(coords),20000) } }) }
 
 // ---------- caselli autostradali: modello 3D sulla mappa e avviso a 300 m ----------
 const TOLL={raw:new Map(),list:[],key:'',rk:'',near:null,sent:null}, TOLL_WARN=300;
 function tollUpdate(){ // raggruppa i caselli vicini (un punto per carreggiata) e li orienta secondo l'autostrada
   const kx=p=>111320*Math.cos(p[1]*Math.PI/180), ky=110540, out=[];
+  try{ for(const f of map.querySourceFeatures('openmaptiles',{sourceLayer:'poi'})){ const q=f.properties||{}; if(q.subclass!=='toll_booth'&&q.class!=='toll_booth'&&q.barrier!=='toll_booth') continue; const c=f.geometry&&f.geometry.coordinates; if(f.geometry.type==='Point') TOLL.raw.set('m'+Math.round(c[0]*1e4)+'_'+Math.round(c[1]*1e4),{id:'m'+Math.round(c[0]*1e4)+'_'+Math.round(c[1]*1e4),p:c,n:q.name||q['name:it']||''}) } }catch(e){}
   for(const t of TOLL.raw.values()){ let best=null,bd=20,bb=0; // strada più vicina: solo autostrade e superstrade (niente caselli dei parcheggi)
     for(const w of SL.ways){ if(!/^(motorway|trunk)/.test(w.hw)) continue; const g=w.g;
       for(let i=1;i<g.length;i++){ const ax=(g[i-1][0]-t.p[0])*kx(t.p),ay=(g[i-1][1]-t.p[1])*ky,bx=(g[i][0]-t.p[0])*kx(t.p),by=(g[i][1]-t.p[1])*ky,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy;
@@ -1634,9 +1636,11 @@ function tollUpdate(){ // raggruppa i caselli vicini (un punto per carreggiata) 
     const o=out.find(q=>Math.hypot((q.p[0]-t.p[0])*kx(t.p),(q.p[1]-t.p[1])*ky)<70);
     if(o){o.p=[(o.p[0]*o.k+t.p[0])/(o.k+1),(o.p[1]*o.k+t.p[1])/(o.k+1)];o.k++;if(!o.n&&t.n)o.n=t.n} else out.push({id:t.id,p:t.p.slice(),brg:bb,n:t.n,k:1}) }
   const key=out.map(t=>t.id).join(',');TOLL.list=out;TOLL.rk='';
+  {const st=document.getElementById('tollst'); if(st) st.textContent=(document.documentElement.lang==='it'||!document.documentElement.lang?'Caselli: ':'Toll booths: ')+out.length+' ('+TOLL.raw.size+' punti OSM, '+SL.ways.length+' strade)'}
   if(key!==TOLL.key){TOLL.key=key;try{MON&&MON.setTolls&&MON.setTolls(out)}catch(e){console.warn(e)}} }
 function tollTick(){ // ogni secondo: casello più vicino davanti entro 300 m
   let best=null;
+  if(Date.now()-(TOLL.up||0)>10000){TOLL.up=Date.now();tollUpdate()}
   if(route&&TOLL.list.length){ if(TOLL.rk!==route.length+':'+route[0]){TOLL.rk=route.length+':'+route[0];
       for(const t of TOLL.list){let md=1e9;for(let i=0;i<route.length;i+=1){const q=route[i],m=hav(q,t.p);if(m<md)md=m}t.on=md<60;t.rd=t.on?routeDist(t.p):null}}
     for(const t of TOLL.list){ if(!t.on) continue; const a=t.rd-d; if(a>-10&&a<=TOLL_WARN&&(!best||a<best.a)) best={t,a:Math.max(0,a)} } }
