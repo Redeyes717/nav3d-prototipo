@@ -21,7 +21,7 @@ window.Monumenti=function(map,o){
     }catch(e){setTimeout(()=>zones.delete(k),20000)}}
   async function load(l,hi){
     busy++;l.loading=true;
-    try{const r=await fetch(url('modelli/'+l.i+(hi?'~d':'')+'.bin'));if(!r.ok)throw Error(r.status);
+    try{const r=await fetch(url('modelli/'+(l.mdl||(l.i+(hi?'~d':'')))+'.bin'));if(!r.ok)throw Error(r.status);
       const b=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),h=new Uint32Array(b,0,4);
       if(h[0]!==0x314e4f4d)throw Error('formato');l.next={b,nv:h[1],ni:h[2],big:h[3],s:new Float32Array(b,16,1)[0]};l.hi=hi;map.triggerRepaint()
     }catch(e){l.retry=performance.now()+20000;console.warn('monumento',l.i,e)}
@@ -199,5 +199,11 @@ window.Monumenti=function(map,o){
       if(!hit)return buf;cx.putImageData(im,0,0);
       const blob=cv.convertToBlob?await cv.convertToBlob({type:'image/png'}):await new Promise(r=>cv.toBlob(r,'image/png'));return await blob.arrayBuffer()
     }catch(e){console.warn('rilievo monumenti',e);return buf}};
+
+  // ---- caselli autostradali (OpenStreetMap barrier=toll_booth): modello 3D generico girato secondo la strada ----
+  M.setTolls=function(T){ // T=[{id,p:[lon,lat],brg:gradi della strada,n:nome}]
+    const L=T.map(t=>{const br=(t.brg+90)*Math.PI/180,l={i:'casello-'+t.id,mdl:'casello',n:t.n||'Casello',p:t.p.slice(),r:40,h:8,d:0,f:[],
+      fit:{b:t.brg+90,L:43.5,W:24,cx:0,cy:0,on:0},rot:[Math.sin(br),-Math.cos(br)],sc:[1,1],oc:[0,0],fitted:true,fixed:true};ownRect(l);return l});
+    const old=new Map((zones.get('caselli')||[]).map(l=>[l.i,l]));zones.set('caselli',L.map(l=>old.get(l.i)||l));M.list=[...zones.values()].flat();changed()};
   return M};
 })();
