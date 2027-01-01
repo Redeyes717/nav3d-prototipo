@@ -121,7 +121,7 @@ window.Monumenti=function(map,o){
     const c=[];for(const l of M.list){l.dist=Math.max(0,dist(l.p,p)-l.r);if(!l.loading&&!l.next&&now>=(l.retry||0)&&l.dist<NEAR&&(!l.gl||(l.d&&!l.hi&&l.dist<HI)))c.push(l)}
     for(const l of M.list)if(l.fit&&l.fit.rel&&!l.fitted){ // posizione relativa a un altro modello (es. le sale dell'Auditorium rispetto a Santa Cecilia): parte quando quello è sistemato
       const A=M.list.find(o=>o.i===l.fit.rel.to); if(A&&A.fitted){l.p=[A.p[0]+l.fit.rel.e/kx(A.p[1]),A.p[1]+l.fit.rel.n/KY];fitHint(l);o.onChange&&o.onChange();map.triggerRepaint()}}
-    for(const l of M.list)if(l.fit&&!l.fit.rel&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!useSaved(l)){const r=tryFit(l);if(r===true)saveFit(l);else if(r!=='nodata'&&++l.fitN>=(l.fit.dw?3:12))fitHint(l)} /* con posizione nota (dw): dopo pochi tentativi resta dove indicato */if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
+    for(const l of M.list)if(l.fit&&!l.fit.rel&&!l.fitted&&l.dist<NEAR&&now>=(l.fitT||0)){l.fitT=now+2500;if(!useSaved(l)){const r=tryFit(l);if(r===true)saveFit(l);else if((r!=='nodata'||(l.mdl&&(l.tileF||l.tileFail)))&&++l.fitN>=(l.fit.dw?3:12))fitHint(l)} /* caselli: senza pensilina sotto restano sul punto */ /* con posizione nota (dw): dopo pochi tentativi resta dove indicato */if(l.fitted){o.onChange&&o.onChange();map.triggerRepaint()}}
     c.sort((a,b)=>a.dist-b.dist);for(const l of c){if(busy>2)break;load(l,!!l.d&&l.dist<HI)}}
   setInterval(()=>tick().catch(()=>{}),700);
   // l'edificio ring ([lng,lat]...) è già rappresentato da un modello pronto?
@@ -202,8 +202,11 @@ window.Monumenti=function(map,o){
 
   // ---- caselli autostradali (OpenStreetMap barrier=toll_booth): modello 3D generico girato secondo la strada ----
   M.setTolls=function(T){ // T=[{id,p:[lon,lat],brg:gradi della strada,n:nome}]
-    const L=T.map(t=>{const br=(t.brg+90)*Math.PI/180,l={i:'casello-'+t.id,mdl:'casello',n:t.n||'Casello',p:t.p.slice(),r:40,h:8,d:0,f:[],
-      fit:{b:t.brg+90,L:43.5,W:24,cx:0,cy:0,on:0},rot:[Math.sin(br),-Math.cos(br)],sc:[1,1],oc:[0,0],fitted:true,fixed:true};ownRect(l);return l});
-    const old=new Map((zones.get('caselli')||[]).map(l=>[l.i,l]));zones.set('caselli',L.map(l=>old.get(l.i)||l));M.list=[...zones.values()].flat();changed()};
+    /* si aggancia alla pensilina di OpenStreetMap sotto il casello (posizione, rotazione, misure) e la nasconde; se non c'è resta sul punto, girato secondo la strada */
+    const old=new Map((zones.get('caselli')||[]).map(l=>[l.i,l]));
+    const L=T.map(t=>{const i='casello-'+t.id;if(old.has(i))return old.get(i);
+      const l={i,mdl:'casello',n:t.n||'Casello',p:t.p.slice(),r:40,h:8,d:0,f:[],fb:[],b:[t.p[0],t.p[1],t.p[0],t.p[1]],fit:{b:t.brg+90,L:43.5,W:24,cx:0,cy:0,on:1,dw:15}};
+      l.fitN=0;l.p0=l.p.slice();l.fitH=fitHash(l);return l});
+    zones.set('caselli',L);M.list=[...zones.values()].flat();changed()};
   return M};
 })();
