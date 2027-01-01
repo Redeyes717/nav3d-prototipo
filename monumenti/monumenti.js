@@ -97,7 +97,7 @@ window.Monumenti=function(map,o){
     const G=new Map();rings.forEach((r,i)=>{const k=fd(i);if(!G.has(k))G.set(k,[]);G.get(k).push(r)});
     const Lm=Math.max(f.L,f.W),Wm=Math.min(f.L,f.W);let best=null;
     for(const g of G.values()){const H=hull(g.flatMap(r=>r.m));if(H.length<3)continue;const q=minRect(H);if(!q)continue;
-      const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/(f.dw||120); // dw: quanto conta la distanza dal punto indicato (più piccolo = più vicino)
+      const lg=Math.max(q.lu,q.lv),sh=Math.min(q.lu,q.lv),sc=l.mdl?Math.hypot(q.cx,q.cy)/40:Math.abs(Math.log(lg/Lm))+Math.abs(Math.log(Math.max(sh,1)/Math.max(Wm,1)))+Math.hypot(q.cx,q.cy)/(f.dw||120); /* caselli: conta solo la vicinanza, le pensiline hanno lunghezze diverse */ // dw: quanto conta la distanza dal punto indicato (più piccolo = più vicino)
       const ck=Math.round(q.cx/K*1e5+l.p[0]*1e5)+','+Math.round(q.cy/KY*1e5+l.p[1]*1e5); if(CLAIM.has(ck)&&CLAIM.get(ck)!==l.i)continue;if(f.dw&&Math.hypot(q.cx,q.cy)>f.dw*2.5)continue; // edificio già preso da un altro modello vicino
       if(!best||sc<best.sc)best={sc,q,g,ck}}
     if(!best||best.sc>1.1)return false; CLAIM.set(best.ck,l.i);
@@ -108,7 +108,7 @@ window.Monumenti=function(map,o){
       const ax=(f.away[0]-l.p[0])*K-q.cx, ay=(f.away[1]-l.p[1])*KY-q.cy; let bd=-1e9;
       for(const c of cands){const r=c*Math.PI/180, dt=-(Math.sin(r)*ax+Math.cos(r)*ay); if(dt>bd){bd=dt;brg=c}} }
     const br=brg*Math.PI/180,ex=[Math.sin(br),Math.cos(br)],alongX=Math.abs(ex[0]*q.ux+ex[1]*q.uy)>.7?q.lu:q.lv,alongY=alongX===q.lu?q.lv:q.lu;
-    const cl=v=>Math.max(.6,Math.min(1.6,v)); /* misure prese dalla sagoma della mappa */l.rot=[ex[0],-ex[1]];l.sc=[cl(alongX/f.L),cl(alongY/f.W)];l.oc=[f.cx||0,f.cy||0];
+    const cl=v=>Math.max(.6,Math.min(1.6,v)); /* misure prese dalla sagoma della mappa */l.rot=[ex[0],-ex[1]];l.sc=[l.mdl?Math.max(.5,Math.min(3,alongX/f.L)):cl(alongX/f.L),cl(alongY/f.W)];l.oc=[f.cx||0,f.cy||0];
     l.p=[l.p[0]+q.cx/K,l.p[1]+q.cy/KY];l.f=best.g.map(r=>r.r);
     l.fb=l.f.map(g=>{let b=[1e9,1e9,-1e9,-1e9];for(const c of g)b=[Math.min(b[0],c[0]),Math.min(b[1],c[1]),Math.max(b[2],c[0]),Math.max(b[3],c[1])];return b});
     l.b=l.fb.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1e9,1e9,-1e9,-1e9]);
@@ -203,10 +203,12 @@ window.Monumenti=function(map,o){
   // ---- caselli autostradali (OpenStreetMap barrier=toll_booth): modello 3D generico girato secondo la strada ----
   M.setTolls=function(T){ // T=[{id,p:[lon,lat],brg:gradi della strada,n:nome}]
     /* si aggancia alla pensilina di OpenStreetMap sotto il casello (posizione, rotazione, misure) e la nasconde; se non c'è resta sul punto, girato secondo la strada */
-    const old=new Map((zones.get('caselli')||[]).map(l=>[l.i,l]));
-    const L=T.map(t=>{const i='casello-'+t.id;if(old.has(i))return old.get(i);
+    /* un casello già sistemato resta lo stesso anche se il gruppo di punti OSM cambia nome (altrimenti l'aggancio ripartirebbe da capo a ogni aggiornamento) */
+    const old=zones.get('caselli')||[];
+    const L=T.map(t=>{const i='casello-'+t.id,o=old.find(l=>l.i===i||dist(l.p0,t.p)<80);if(o){if(t.n)o.n=t.n;return o}
       const l={i,mdl:'casello',n:t.n||'Casello',p:t.p.slice(),r:40,h:8,d:0,f:[],fb:[],b:[t.p[0],t.p[1],t.p[0],t.p[1]],fit:{b:t.brg+90,L:43.5,W:24,cx:0,cy:0,on:1,dw:15}};
       l.fitN=0;l.p0=l.p.slice();l.fitH=fitHash(l);return l});
+    const same=L.length===old.length&&L.every((l,k)=>l===old[k]);if(same)return;
     zones.set('caselli',L);M.list=[...zones.values()].flat();changed()};
   return M};
 })();
