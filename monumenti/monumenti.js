@@ -153,7 +153,12 @@ window.Monumenti=function(map,o){
         if(!set){set=true;const T=o.tint||[1,1,1];gl.useProgram(this.p);gl.uniform1f(this.u.n,o.night()?1:0);gl.uniform3f(this.u.t,T[0],T[1],T[2]);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.disable(gl.STENCIL_TEST)}
         const z=(map.getTerrain()&&map.queryTerrainElevation(l.g||l.p)||0)+(l.e||0),c=maplibregl.MercatorCoordinate.fromLngLat(l.p,0),s=c.meterInMercatorCoordinateUnits(),q=s*l.gl.s,F=new Float32Array(16);
         const ro=l.rot||[1,0],S=l.sc||[1,1],O=l.oc||[0,0],cs=ro[0],sn=ro[1],ox=c.x+(cs*(-O[0]*S[0])-sn*(-O[1]*S[1]))*s,oy=c.y+(sn*(-O[0]*S[0])+cs*(-O[1]*S[1]))*s;
-        for(let i=0;i<4;i++){F[i]=(matrix[i]*cs+matrix[4+i]*sn)*q*S[0];F[4+i]=(-matrix[i]*sn+matrix[4+i]*cs)*q*S[1];F[8+i]=matrix[8+i]*q;F[12+i]=matrix[i]*ox+matrix[4+i]*oy+matrix[8+i]*z*s+matrix[12+i]}
+        let gx=0,gy=0,zz=z;if(l.mdl&&map.getTerrain()){ /* caselli: seguono la pendenza del terreno (colonne sempre verticali, piano inclinato come la strada) */
+          const nw=performance.now();if(!l.slT||nw-l.slT>2000){l.slT=nw;const hx=Math.max(5,l.fit.L*S[0]/2),hy=Math.max(5,l.fit.W*S[1]/2),
+            el=(dx,dy)=>map.queryTerrainElevation(new maplibregl.MercatorCoordinate(c.x+dx*s,c.y+dy*s).toLngLat())||0;
+            l.sl=[(el(cs*hx,sn*hx)-el(-cs*hx,-sn*hx))/(2*hx),(el(-sn*hy,cs*hy)-el(sn*hy,-cs*hy))/(2*hy)]}
+          if(l.sl){gx=Math.max(-.15,Math.min(.15,l.sl[0]));gy=Math.max(-.15,Math.min(.15,l.sl[1]));zz=z-gx*O[0]*S[0]-gy*O[1]*S[1]}}
+        for(let i=0;i<4;i++){F[i]=(matrix[i]*cs+matrix[4+i]*sn)*q*S[0]+matrix[8+i]*q*gx*S[0];F[4+i]=(-matrix[i]*sn+matrix[4+i]*cs)*q*S[1]+matrix[8+i]*q*gy*S[1];F[8+i]=matrix[8+i]*q;F[12+i]=matrix[i]*ox+matrix[4+i]*oy+matrix[8+i]*zz*s+matrix[12+i]}
         gl.uniformMatrix4fv(this.u.m,false,F);gl.bindBuffer(gl.ARRAY_BUFFER,l.gl.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,l.gl.i);
         const[a,d,k]=this.l,n=l.gl.nv;gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.SHORT,false,8,0);gl.enableVertexAttribArray(d);gl.vertexAttribPointer(d,3,gl.UNSIGNED_BYTE,true,4,n*8);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,3,gl.UNSIGNED_BYTE,true,4,n*12);
         gl.drawElements(gl.TRIANGLES,l.gl.ni,l.gl.t,0)}
