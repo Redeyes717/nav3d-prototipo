@@ -633,7 +633,7 @@ let lmOn=true, ovtPartLayer=null;
 // modelli 3D pronti (oltre 3.500 nel mondo): sostituiscono la sagoma quando sono caricati, vedi monumenti/
 const MON=window.Monumenti?Monumenti(map,{base:'../monumenti/',on:true,hold:baseBusy,pos:()=>explore||!veh?map.getCenter().toArray():veh,night:()=>C!==THEMES.day,onChange:()=>scheduleBuild(0),tint:[.6,.88,1]}):null;
 // rilievo spianato sotto i monumenti (il DEM contiene anche gli edifici): le tessere passano da Monumenti.flatTile
-if(MON&&MON.flatTile){try{maplibregl.addProtocol('flatdem',async(p,a)=>{const m=p.url.match(/flatdem:\/\/(\d+)\/(\d+)\/(\d+)/),z=+m[1],x=+m[2],y=+m[3],u='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png';const r=await fetch(u,{signal:a&&a.signal});if(!r.ok)throw Error('DEM '+r.status);return{data:await MON.flatTile(z,x,y,await r.arrayBuffer())}});DEM.tiles=['flatdem://{z}/{x}/{y}']}catch(e){console.warn(e)}}
+if(MON&&MON.flatTile){try{maplibregl.addProtocol('flatdem',async(p,a)=>{const m=p.url.match(/flatdem:\/\/(\d+)\/(\d+)\/(\d+)/),z=+m[1],x=+m[2],y=+m[3],u='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png';const r=await Promise.race([fetch(u,{signal:a&&a.signal}),new Promise((_,no)=>setTimeout(()=>no(Error('DEM lento')),12000))]);if(!r.ok)throw Error('DEM '+r.status);return{data:await MON.flatTile(z,x,y,await r.arrayBuffer())}});DEM.tiles=['flatdem://{z}/{x}/{y}']}catch(e){console.warn(e)}}
 const monCovers=ring=>lmOn&&MON&&MON.covers(ring);
 const CHURCH=/^(church|cathedral|chapel|basilica|monastery)$/;
 const NAMED_COL={white:'#f2f2f0',grey:'#9aa0a6',gray:'#9aa0a6',lightgrey:'#c8cbd0',lightgray:'#c8cbd0',darkgrey:'#5d636b',silver:'#c0c4c8',beige:'#e8dcc0',cream:'#f1e6cc',yellow:'#e8cf7a',brown:'#8a5a3c',red:'#b5523b',orange:'#d9894a',green:'#5f8a5a',blue:'#5b7fa8',black:'#3a3a3a',pink:'#e7b7b0',tan:'#d2b48c',gold:'#d4af37',copper:'#6fa58c'};
@@ -2925,7 +2925,10 @@ function pad(){ // la freccia (centro della camera) sta sempre poco sopra la bar
 // crediti delle mappe (obbligatori per le licenze dei dati): ridotti a una piccola "i" in fondo allo schermo, si aprono toccandola
 function collapseAttrib(){document.querySelectorAll('.maplibregl-ctrl-attrib.maplibregl-compact-show').forEach(e=>{e.classList.remove('maplibregl-compact-show');e.removeAttribute('open')})}
 map.on('resize',()=>setTimeout(collapseAttrib,0));
-map.on('load',async()=>{ setTimeout(collapseAttrib,0); setTimeout(collapseAttrib,3000);
+/* avvio: di solito all'evento 'load', che però aspetta TUTTE le tessere e il primo disegno completo.
+   Se una tessera non arriva o il disegno è fermo (telefono bloccato su CarPlay), dopo 5 s parte lo stesso appena lo stile è pronto */
+let mapStarted=false; const startFallback=setInterval(()=>{ if(mapStarted){clearInterval(startFallback);return} if(performance.now()>5000&&map.style&&map.style._loaded){ clearInterval(startFallback); typeof tim==='function'&&tim('avvio_senza_load'); map.fire('load') } },1000);
+map.on('load',async()=>{ if(mapStarted) return; mapStarted=true; setTimeout(collapseAttrib,0); setTimeout(collapseAttrib,3000);
   nightify(); setFov(42); pad(); saveCam(); setupOverture(); baseGate();
   map.addSource('route',{type:'geojson',data:line([START,START])});
   map.addSource('dest',{type:'geojson',data:{type:'Feature',geometry:{type:'Point',coordinates:DEMO_END}}});
